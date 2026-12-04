@@ -154,4 +154,15 @@ window.openReminder=()=>{
 };
 actions.confirmCheck=id=>{close();quick(id)};
 window.refreshReminders=()=>{if(page==='Settings'&&!$('sheet').open)render()};
+window.syncWater=()=>{
+ const incoming=JSON.parse(window.Device?.waterLogs?.()||'[]');
+ const known=new Set(state.logs.map(entry=>entry.notificationId));
+ const added=incoming.filter(entry=>!known.has(entry.notificationId));
+ if(!added.length)return;
+ state.logs.push(...added);
+ state.logs.sort((a,b)=>a.at-b.at);
+ persist();
+ render();
+};
+window.syncWater();
 render();drawClock();window.openReminder();

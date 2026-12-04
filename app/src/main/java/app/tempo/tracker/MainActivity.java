@@ -42,7 +42,23 @@ public class MainActivity extends Activity implements SensorEventListener {
         setIntent(intent);
         web.evaluateJavascript("window.openReminder && window.openReminder()",null);
     }
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener waterChanged =
+        (prefs,key) -> {
+            if (key != null && key.startsWith(WaterActions.LOG))
+                web.post(() -> web.evaluateJavascript("window.syncWater && window.syncWater()",null));
+        };
+    @Override protected void onStart() {
+        super.onStart();
+        WaterActions.store(this).registerOnSharedPreferenceChangeListener(waterChanged);
+    }
+    @Override protected void onStop() {
+        WaterActions.store(this).unregisterOnSharedPreferenceChangeListener(waterChanged);
+        super.onStop();
+    }
     public final class Controls {
+        @JavascriptInterface public String waterLogs() {
+            try { return WaterActions.logs(MainActivity.this); } catch (JSONException e) { return "[]"; }
+        }
         @JavascriptInterface public String reminderTarget() {
             Intent intent = getIntent();
             if (!"app.tempo.OPEN".equals(intent.getAction()) || intent.getData()==null) return "";
@@ -74,7 +90,12 @@ public class MainActivity extends Activity implements SensorEventListener {
                 JSONObject r=new JSONObject(raw);
                 String id=r.getString("id");
                 Reminders.schedule(MainActivity.this,id,r);
-                return Reminders.store(MainActivity.this).edit().putString(id,raw).commit();
+                boolean saved=Reminders.store(MainActivity.this).edit().putString(id,raw).commit();
+                if (saved) {
+                    WaterActions.cancel(MainActivity.this,id);
+                    getSystemService(android.app.NotificationManager.class).cancel(id,1);
+                }
+                return saved;
             } catch(JSONException e) { return false; }
         }
         @JavascriptInterface public void removeReminder(String id) { Reminders.remove(MainActivity.this,id); }
@@ -111,7 +132,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         super.onRequestPermissionsResult(requestCode,permissions,results);
         if (requestCode==1) web.evaluateJavascript("window.refreshReminders && window.refreshReminders()",null);
     }
-    @Override protected void onResume(){super.onResume();if(web!=null) web.evaluateJavascript("window.refreshReminders && window.refreshReminders()",null);visible=true;refreshSensor();}
+    @Override protected void onResume(){super.onResume();if(web!=null) web.evaluateJavascript("window.syncWater && window.syncWater();window.refreshReminders && window.refreshReminders()",null);visible=true;refreshSensor();}
     @Override protected void onPause(){visible=false;refreshSensor();super.onPause();}
     @Override public void onBackPressed(){web.evaluateJavascript("window.goBack && window.goBack()",v->{if ("false".equals(v)) super.onBackPressed();});}
 }

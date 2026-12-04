@@ -104,7 +104,7 @@ function drawClock(){
  if(rest&&!remain){next(t);return}if(t.phase==='work'&&!remain&&!over){stopSet();return}if(over&&!t.cued){t.cued=true;persist();tone(true)}
  display(true,t.phase==='work'&&state.gyro&&t.id!=='focus');
  const sig=[t.id,t.phase,t.set,over].join();if(view!==sig){view=sig;el.innerHTML='<div class="eyebrow">'+(t.id==='focus'?'Interval ':'Set ')+t.set+' of '+t.total+'</div><h2>'+esc(rest?'Rest':a.name)+'</h2><h1 id="digits"></h1>'+(t.phase==='count'||over?'<label for="reps">How many reps did you complete?</label><input type="number" id="reps" inputmode="numeric" min="0" max="99999" placeholder="0">'+button('savereps','Save count'):(rest?button('skip','Skip rest'):button('stop',over?'Finish & enter reps':'Stop '+(t.id==='focus'?'focus':'set'))))+(t.phase==='work'?'<small style="color:#fff">'+(over?'Time reached · finish when ready':'Tap anywhere to finish')+'</small>':'')+button('end','End session','secondary')}
- const hue=rest?210:t.phase==='count'?255:Math.round(148-135*Math.min(1,elapsed/duration));el.style.background='radial-gradient(ellipse at top,hsl('+hue+',38%,33%),hsl('+hue+',31%,14%))';
+ const hue=rest?127:t.phase==='count'?80:Math.round(140-60*Math.min(1,elapsed/duration));el.style.background='radial-gradient(ellipse at top,hsl('+hue+',38%,33%),hsl('+hue+',31%,14%))';
  $('digits').textContent=t.phase==='count'?(t.restAt&&t.set<t.total?'Rest '+time(Math.max(0,t.rest-Math.floor((Date.now()-t.restAt)/1000))):'Reps'):over?'+'+time(elapsed-duration):time(remain)
 }
 setInterval(drawClock,200);

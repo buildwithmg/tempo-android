@@ -1,0 +1,7 @@
+<resources>
+    <style name="TempoTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#D8F996</item>
+        <item name="android:colorPrimary">#293827</item>
+        <item name="android:colorPrimaryDark">#161817</item>
+    </style>
+</resources>

@@ -53,24 +53,32 @@ public class Reminders extends BroadcastReceiver {
         c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), alarm(c,id));
     }
     static void remove(Context c, String id) {
+        WaterActions.cancel(c,id);
         store(c).edit().remove(id).commit();
         c.getSystemService(AlarmManager.class).cancel(alarm(c,id));
         c.getSystemService(NotificationManager.class).cancel(id, 1);
     }
     @Override public void onReceive(Context c, Intent intent) {
-        if (!"app.tempo.REMIND".equals(intent.getAction())) {
+        String action=intent.getAction();
+        if (WaterActions.DRANK.equals(action) || WaterActions.SNOOZE.equals(action)) {
+            try { WaterActions.handle(c,intent); } catch(JSONException ignored) {}
+            return;
+        }
+        boolean snoozed=WaterActions.RETURN.equals(action);
+        if (!snoozed && !"app.tempo.REMIND".equals(action)) {
             for (String id : store(c).getAll().keySet()) {
-                try {schedule(c,id,new JSONObject(store(c).getString(id,"")));} catch(JSONException ignored) {}
+                try {schedule(c,id,new JSONObject(store(c).getString(id,"")));WaterActions.restore(c,id);} catch(JSONException ignored) {}
             }
             return;
         }
-        String id = intent.getData().getSchemeSpecificPart();
+        String id = snoozed ? intent.getData().getLastPathSegment() : intent.getData().getSchemeSpecificPart();
+        if (snoozed && !WaterActions.takeSnooze(c,id)) return;
         String raw = store(c).getString(id,null);
         if (raw == null) return;
         try {
             JSONObject r = new JSONObject(raw);
-            schedule(c,id,r);
-            if (r.has("windows")) {
+            if (!snoozed) schedule(c,id,r);
+            if (!snoozed && r.has("windows")) {
                 Calendar local = Calendar.getInstance();
                 int minute = local.get(Calendar.HOUR_OF_DAY)*60 + local.get(Calendar.MINUTE);
                 JSONArray windows = r.getJSONArray("windows");
@@ -87,6 +95,7 @@ public class Reminders extends BroadcastReceiver {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent tap = PendingIntent.getActivity(c,0,open,PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c,CHANNEL) : new Notification.Builder(c);
+            if ("water".equals(r.getString("target"))) WaterActions.attach(c,id,n);
             c.getSystemService(NotificationManager.class).notify(id,1,n.setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(r.getString("name")).setContentText("Your Tempo reminder").setContentIntent(tap).setAutoCancel(true).build());
         } catch(JSONException ignored) {}
