@@ -3,6 +3,7 @@ package app.tempo.tracker;
 import static app.tempo.tracker.TempoData.*;
 
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.hardware.*;
 import android.os.SystemClock;
 import android.view.*;
@@ -85,7 +86,7 @@ final class NativeTimer {
     if (t == null) return;
     a.handler.removeCallbacks(tick);
     a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    a.getWindow().getDecorView().setSystemUiVisibility(5894);
+    a.getWindow().getDecorView().setSystemUiVisibility(5894 | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     String phase = t.optString("phase");
     boolean count = phase.equals("count") || overtime(t);
     drawn = count ? "input" : phase;
@@ -102,8 +103,12 @@ final class NativeTimer {
     subtitle =
         a.label(
             screen, "SET " + t.optInt("set") + " OF " + t.optInt("total"), 15, MainActivity.GREEN);
-    a.label(screen, phase.equals("rest") ? "Rest" : item.optString("name"), 30, MainActivity.TEXT);
-    digits = a.label(screen, "", 64, MainActivity.TEXT);
+    subtitle.setGravity(Gravity.CENTER);
+    a.label(screen, phase.equals("rest") ? "Rest" : item.optString("name"), 30, MainActivity.TEXT)
+        .setGravity(Gravity.CENTER);
+    digits = a.label(screen, "", 72, MainActivity.TEXT);
+    digits.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    digits.setGravity(Gravity.CENTER);
     a.space(screen, 16);
     if (count) {
       String set = t.optString("id") + "/" + t.optLong("start") + "/" + t.optInt("set");
@@ -127,7 +132,7 @@ final class NativeTimer {
       Button stop = a.action("Stop set", true, () -> stop(false));
       stop.setTextSize(22);
       screen.addView(stop, -1, a.dp(80));
-      a.label(screen, "Tap anywhere to finish", 15, MainActivity.MUTED);
+      a.label(screen, "Tap anywhere to finish", 15, MainActivity.MUTED).setGravity(Gravity.CENTER);
       screen.setOnClickListener(v -> stop(false));
     }
     a.space(screen, 8);
@@ -180,7 +185,7 @@ final class NativeTimer {
           float ratio = duration == 0 ? 1 : Math.min(1, (float) elapsed / duration);
           screen.setBackgroundColor(
               Color.HSVToColor(
-                  new float[] {rest ? 121 : 140 - 62 * ratio, .44f, .24f + .08f * ratio}));
+                  new float[] {rest ? 200 : 128 - 50 * ratio, .10f + .12f * ratio, .97f - .03f * ratio}));
           String display = clock(left);
           if (phase.equals("count"))
             display =

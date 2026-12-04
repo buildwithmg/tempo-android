@@ -10,21 +10,22 @@ import android.widget.*;
 import java.util.*;
 
 abstract class NativeScreen extends Activity {
-  static final int BG = 0xff151915,
-      CARD = 0xff252e25,
-      GREEN = 0xffd6f69a,
-      TEXT = 0xfff1f5eb,
-      MUTED = 0xffb4c0ad,
-      DEEP = 0xff25361f;
+  static final int BG = 0xfff6f7ea,
+      CARD = 0xffeceedd,
+      GREEN = 0xff3f9a4e,
+      TEXT = 0xff1e211c,
+      MUTED = 0xff70766a,
+      DEEP = 0xffffffff,
+      INK = 0xff262626,
+      PINK = 0xffd63f9c,
+      BLUE = 0xff3a78d0;
   FrameLayout stage;
   LinearLayout shell, body, nav;
 
   GradientDrawable glass(int radius) {
-    GradientDrawable pane =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, new int[] {0x23ffffff, 0x11ededeb, 0x1494a699});
+    GradientDrawable pane = new GradientDrawable();
+    pane.setColor(CARD);
     pane.setCornerRadius(dp(radius));
-    pane.setStroke(dp(1), 0x1cffffff);
     return pane;
   }
 
@@ -33,11 +34,9 @@ abstract class NativeScreen extends Activity {
   }
 
   GradientDrawable surface(int c, int radius) {
-    GradientDrawable g =
-        new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, new int[] {blend(c, 0xffffffff, .045f), c});
+    GradientDrawable g = new GradientDrawable();
+    g.setColor(c);
     g.setCornerRadius(dp(radius));
-    g.setStroke(dp(1), 0x1cffffff);
     return g;
   }
 
@@ -79,6 +78,14 @@ abstract class NativeScreen extends Activity {
     return v;
   }
 
+  /** Handwritten voice used for the mascot's speech bubbles. */
+  TextView scribble(String s, int sp, int color) {
+    TextView v = text(s.toUpperCase(Locale.getDefault()), sp, color, false);
+    v.setTypeface(Typeface.create("casual", Typeface.BOLD));
+    v.setLineSpacing(0, .95f);
+    return v;
+  }
+
   TextView label(LinearLayout p, String s, int sp, int color) {
     TextView v = text(s, sp, color, sp >= 18);
     p.addView(v);
@@ -91,7 +98,7 @@ abstract class NativeScreen extends Activity {
 
   void section(String name) {
     space(body, 20);
-    label(body, name, 22, TEXT);
+    label(body, name, 22, TEXT).setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
     space(body, 8);
   }
 
@@ -109,7 +116,9 @@ abstract class NativeScreen extends Activity {
     b.setStateListAnimator(null);
     b.setBackground(
         new RippleDrawable(
-            ColorStateList.valueOf(0x4497bc68), bright ? surface(GREEN, 24) : glass(24), null));
+            ColorStateList.valueOf(bright ? 0x44ffffff : 0x223f9a4e),
+            bright ? surface(GREEN, 24) : glass(24),
+            null));
     b.setOnClickListener(v -> click.run());
     return b;
   }
@@ -120,8 +129,8 @@ abstract class NativeScreen extends Activity {
 
   LinearLayout card(LinearLayout p) {
     LinearLayout c = column();
-    pad(c, 15, 13);
-    c.setBackground(glass(18));
+    pad(c, 16, 14);
+    c.setBackground(glass(20));
     p.addView(c);
     space(p, 7);
     return c;
@@ -205,32 +214,36 @@ abstract class NativeScreen extends Activity {
     Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
   }
 
-  void layout() {
-    layout(false);
+  void lightBars() {
+    getWindow().setStatusBarColor(BG);
+    getWindow().setNavigationBarColor(BG);
+    int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+    if (android.os.Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+    getWindow().getDecorView().setSystemUiVisibility(flags);
   }
 
-  void layout(boolean fixedHome) {
+  void layout() {
+    lightBars();
     stage = new FrameLayout(this);
     shell = column();
     stage.addView(shell);
-    stage.setBackground(new GlassBackdrop());
+    stage.setBackgroundColor(BG);
     setContentView(stage);
     body = column();
-    pad(body, 17, fixedHome ? 4 : 14);
-    LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(-1, 0, 1);
-    if (fixedHome) shell.addView(body, content);
-    else {
-      ScrollView scroll = new ScrollView(this);
-      scroll.setFillViewport(true);
-      shell.addView(scroll, content);
-      scroll.addView(body);
-    }
+    pad(body, 20, 14);
+    body.setPadding(dp(20), dp(14), dp(20), dp(110));
+    ScrollView scroll = new ScrollView(this);
+    scroll.setFillViewport(true);
+    scroll.setClipToPadding(false);
+    shell.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+    scroll.addView(body);
     nav = new LinearLayout(this);
-    pad(nav, 8, 5);
+    pad(nav, 7, 7);
     nav.setGravity(Gravity.CENTER_VERTICAL);
-    nav.setBackground(glass(36));
-    LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-1, -2);
-    dock.setMargins(dp(14), dp(3), dp(14), dp(8));
-    shell.addView(nav, dock);
+    nav.setBackground(surface(INK, 40));
+    nav.setElevation(dp(6));
+    FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    dock.setMargins(dp(18), 0, dp(18), dp(14));
+    stage.addView(nav, dock);
   }
 }

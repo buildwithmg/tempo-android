@@ -87,7 +87,7 @@ final class Rewards {
     a.reward = box;
     box.setGravity(Gravity.CENTER_VERTICAL);
     a.pad(box, 12, 8);
-    box.setBackground(a.surface(0xff384e2b, 22));
+    box.setBackground(a.surface(0xfffdfdf1, 26));
     box.setElevation(a.dp(8));
     int seed = dayIndex(TempoData.today());
     boolean motion =
@@ -97,10 +97,11 @@ final class Rewards {
     box.addView(new Sprite(a, file, motion), a.dp(56), a.dp(56));
     LinearLayout copy = a.column();
     a.flex(box, copy);
-    a.label(copy, title, 18, NativeScreen.GREEN);
-    a.label(copy, message, 14, NativeScreen.TEXT);
+    copy.setPadding(a.dp(10), 0, 0, 0);
+    copy.addView(a.scribble(milestone ? "Good job!" : title, 18, NativeScreen.TEXT));
+    a.label(copy, milestone ? title + "\n" + message : message, 14, NativeScreen.MUTED);
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-    lp.setMargins(a.dp(14), 0, a.dp(14), a.dp(78));
+    lp.setMargins(a.dp(18), 0, a.dp(18), a.dp(92));
     a.stage.addView(box, lp);
     box.announceForAccessibility(title + ". " + message);
     if (motion) {

@@ -108,7 +108,6 @@ final class History {
   }
 
   static void insights(MainActivity a) {
-    a.label(a.body, "Insights", 30, TEXT);
     LinearLayout tabs = a.row(a.body);
     for (String p : new String[] {"Daily", "Weekly", "Monthly"})
       a.flex(

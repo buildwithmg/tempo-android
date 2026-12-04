@@ -1,6 +1,6 @@
 # Tempo for Android
 
-Tempo is a native, offline Android tracker for habits, fitness, reading, hydration and focus. The home screen uses swipeable activity tiles and a four-destination dock. The app supports Android 7.0 and later.
+Tempo is a native, offline Android tracker for habits, fitness, reading, hydration and focus. The home screen greets you with a week strip, a cheerful mascot with a daily nudge and a checklist of today’s activities. A floating dock holds New habit, Calendar, Insights and Settings. The app supports Android 7.0 and later.
 
 ## Habits
 

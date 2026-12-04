@@ -1,7 +1,11 @@
 <resources>
-    <style name="TempoTheme" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#D8F996</item>
-        <item name="android:colorPrimary">#293827</item>
-        <item name="android:colorPrimaryDark">#161817</item>
+    <style name="TempoTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#3F9A4E</item>
+        <item name="android:colorPrimary">#F6F7EA</item>
+        <item name="android:colorPrimaryDark">#F6F7EA</item>
+        <item name="android:windowBackground">#F6F7EA</item>
+        <item name="android:statusBarColor">#F6F7EA</item>
+        <item name="android:navigationBarColor">#F6F7EA</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

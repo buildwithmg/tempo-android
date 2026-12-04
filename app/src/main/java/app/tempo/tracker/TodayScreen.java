@@ -5,22 +5,26 @@ import static app.tempo.tracker.TempoData.*;
 
 import android.app.AlertDialog;
 import android.content.res.ColorStateList;
-import android.graphics.drawable.RippleDrawable;
-import android.text.TextUtils;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.provider.Settings;
+import android.text.*;
+import android.text.style.StyleSpan;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
 import org.json.JSONObject;
 
 final class TodayScreen {
+  static final String[][] FILTERS = {
+    {"All", "All"}, {"habit", "Habits"}, {"fitness", "Fitness"}, {"reading", "Reading"},
+    {"health", "Health"}, {"focus", "Focus"}
+  };
   final MainActivity a;
   final List<JSONObject> activities = new ArrayList<>();
   final Map<String, Integer> totals = new HashMap<>();
   final String today = today();
-  int complete, active, width, height, capacity, pages;
-  FrameLayout host;
-  LinearLayout page;
-  SwipeTiles grid;
+  int complete, active;
 
   TodayScreen(MainActivity a) {
     this.a = a;
@@ -35,153 +39,258 @@ final class TodayScreen {
     for (JSONObject item : a.data.items()) {
       if (item.optBoolean("graduated")) continue;
       active++;
-      if (totals.getOrDefault(item.optString("id"), 0) >= item.optInt("goal", 1)) complete++;
+      if (done(item)) complete++;
       if (a.filter.equals("All") || a.filter.equals(item.optString("cat"))) activities.add(item);
     }
-    host = new FrameLayout(a);
-    a.body.addView(host, -1, -1);
-    host.addOnLayoutChangeListener(
-        (v, l, t, r, b, ol, ot, or, ob) -> {
-          if (r - l != or - ol || b - t != ob - ot)
-            host.post(
-                () -> {
-                  if (!host.isAttachedToWindow()) return;
-                  width =
-                      Math.round(host.getWidth() / a.getResources().getDisplayMetrics().density);
-                  height =
-                      Math.round(host.getHeight() / a.getResources().getDisplayMetrics().density);
-                  build();
-                });
-        });
+    // Open goals first, finished ones sink to the bottom like a checked list.
+    Collections.sort(activities, (x, y) -> Boolean.compare(done(x), done(y)));
+    LinearLayout page = a.body;
+    header(page);
+    a.space(page, 14);
+    week(page);
+    a.space(page, 10);
+    buddy(page);
+    a.space(page, 8);
+    LinearLayout heading = a.row(page);
+    TextView title = a.text("Today’s habits", 20, TEXT, true);
+    title.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    a.flex(heading, title);
+    TextView count = a.text(complete + " / " + active + " done", 14, MUTED, false);
+    count.setOnClickListener(v -> momentum());
+    heading.addView(count);
+    a.space(page, 10);
+    chips(page);
+    a.space(page, 12);
+    if (activities.isEmpty()) {
+      TextView none =
+          a.label(
+              page,
+              a.filter.equals("All")
+                  ? "Nothing planned yet. Tap “New habit” to add your first one."
+                  : "No " + category(a.filter).toLowerCase(Locale.getDefault()) + " activities yet.",
+              15,
+              MUTED);
+      none.setGravity(Gravity.CENTER);
+      none.setPadding(0, a.dp(18), 0, a.dp(18));
+    }
+    for (JSONObject item : activities) row(page, item);
   }
 
-  void build() {
-    host.removeAllViews();
-    page = a.column();
-    host.addView(page, -1, -1);
-    boolean shortView = height < 365;
+  boolean done(JSONObject item) {
+    return totals.getOrDefault(item.optString("id"), 0) >= item.optInt("goal", 1);
+  }
+
+  void header(LinearLayout page) {
     LinearLayout top = a.row(page);
-    top.setGravity(Gravity.CENTER_VERTICAL);
-    ImageView mark = new ImageView(a);
-    mark.setImageResource(R.drawable.tempo);
-    mark.setBackground(a.glass(22));
-    mark.setClipToOutline(true);
-    top.addView(mark, a.dp(38), a.dp(38));
-    top.addView(new Space(a), a.dp(10), 1);
-    LinearLayout greeting = a.column();
+    int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+    String part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+    SpannableStringBuilder hello = new SpannableStringBuilder("Good ");
+    int start = hello.length();
+    hello.append(part).append("!");
+    hello.setSpan(new StyleSpan(Typeface.BOLD), start, hello.length(), 0);
+    TextView greeting = a.text("", 30, TEXT, false);
+    greeting.setText(hello);
+    greeting.setLetterSpacing(-.02f);
+    greeting.setSingleLine();
+    greeting.setEllipsize(TextUtils.TruncateAt.END);
     a.flex(top, greeting);
-    a.label(greeting, format(today, "EEE, MMM d"), 13, MUTED);
-    a.label(greeting, "Today", 20, TEXT);
-    Button menu = compactButton("•••", "Today options", () -> {});
-    top.addView(menu, a.dp(48), a.dp(48));
+    Button menu = a.action("•••", false, () -> {});
+    menu.setContentDescription("Today options");
+    menu.setTextSize(16);
+    a.pad(menu, 0, 0);
+    menu.setBackground(
+        new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), a.glass(24), null));
     menu.setOnClickListener(v -> menu(menu));
-    if (!shortView) {
-      a.space(page, height > 650 ? 20 : 8);
-      TextView headline =
-          a.text("Ready for today’s\nchallenges?", height > 620 ? 36 : 29, TEXT, true);
-      headline.setIncludeFontPadding(false);
-      headline.setLetterSpacing(-.035f);
-      page.addView(headline);
-      a.space(page, 5);
-      TextView progress =
-          a.text(complete + " of " + active + " daily goals complete", 14, MUTED, false);
-      page.addView(progress);
-      progress.setOnClickListener(v -> momentum());
-      a.space(page, height > 650 ? 24 : 15);
-      LinearLayout filters = a.row(page);
-      int gap = a.dp(width >= 380 ? 12 : 8);
-      float availablePerFilter = (host.getWidth() - 3 * gap) / 4f;
-      boolean usePicker =
-          a.text("", 14, TEXT, true).getPaint().measureText("Reading") + a.dp(14)
-              > availablePerFilter;
-      if (usePicker) {
-        Button picker = a.action("Filter · " + category(a.filter), false, () -> {});
-        picker.setOnClickListener(v -> filters(picker));
-        filters.addView(picker);
-      } else
-        for (String key : new String[] {"All", "habit", "fitness", "more"}) {
-          boolean other = key.equals("more");
-          boolean selected =
-              key.equals(a.filter)
-                  || (other && (a.filter.equals("reading") || a.filter.equals("health")));
-          String label =
-              key.equals("All")
-                  ? "All"
-                  : key.equals("habit")
-                      ? "Habits"
-                      : key.equals("fitness") ? "Fitness" : selected ? category(a.filter) : "More";
-          Button b = a.action(label, selected, () -> {});
-          if (!selected)
-            b.setBackground(
-                new RippleDrawable(ColorStateList.valueOf(0x22ffffff), a.glass(26), null));
-          b.setTextSize(14);
-          a.pad(b, 0, 0);
-          b.setSingleLine(true);
-          b.setOnClickListener(
-              v -> {
-                if (other) filters(b);
-                else filter(key);
-              });
-          LinearLayout.LayoutParams chip = new LinearLayout.LayoutParams(0, -2, 1);
-          if (filters.getChildCount() > 0) chip.setMarginStart(gap);
-          filters.addView(b, chip);
-        }
+    top.addView(menu, a.dp(46), a.dp(46));
+  }
+
+  /** Seven-day strip with today as a dark capsule, days that met a goal tinted green. */
+  void week(LinearLayout page) {
+    Set<String> achieved = new HashSet<>();
+    Map<String, Map<String, Integer>> byDay = new HashMap<>();
+    for (JSONObject log : a.data.logs(offset(today, -3), offset(today, 1), null)) {
+      Map<String, Integer> m = byDay.computeIfAbsent(log.optString("day"), k -> new HashMap<>());
+      m.merge(log.optString("id"), log.optInt("v"), Integer::sum);
     }
-    a.space(page, shortView ? 4 : 16);
-    int columns = width > 590 ? 4 : 2;
-    float scale = a.getResources().getConfiguration().fontScale;
-    page.measure(
-        View.MeasureSpec.makeMeasureSpec(host.getWidth(), View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-    int gridPixels = host.getHeight() - page.getMeasuredHeight() - a.dp(40);
-    int minimumTile = a.dp(50 + 46 * Math.max(1, scale));
-    int rowCount = gridPixels >= minimumTile * 2 + a.dp(9) ? 2 : 1;
-    boolean dense =
-        (gridPixels - a.dp(9) * (rowCount - 1)) / rowCount < a.dp(134 * Math.max(1, scale));
-    capacity = columns * rowCount;
-    pages = Math.max(1, (activities.size() + 1 + capacity - 1) / capacity);
-    if (a.tilePage == Integer.MAX_VALUE)
-      a.tilePage = (Math.max(0, activities.size() - 1)) / capacity;
-    a.tilePage = Math.max(0, Math.min(a.tilePage, pages - 1));
-    grid = new SwipeTiles(a, this::turn);
-    page.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
-    for (int row = 0; row < rowCount; row++) {
-      LinearLayout line = new LinearLayout(a);
-      grid.addView(line, new LinearLayout.LayoutParams(-1, 0, 1));
-      for (int col = 0; col < columns; col++) {
-        int index = a.tilePage * capacity + row * columns + col;
-        View tile =
-            index < activities.size()
-                ? tile(activities.get(index), dense)
-                : index == activities.size() ? addTile() : new Space(a);
-        if (col > 0) line.addView(new Space(a), a.dp(9), 1);
-        line.addView(tile, new LinearLayout.LayoutParams(0, -1, 1));
+    for (Map.Entry<String, Map<String, Integer>> e : byDay.entrySet())
+      for (JSONObject item : a.data.items())
+        if (e.getValue().getOrDefault(item.optString("id"), 0) >= item.optInt("goal", 1))
+          achieved.add(e.getKey());
+    LinearLayout strip = a.row(page);
+    for (int i = -3; i <= 3; i++) {
+      String date = offset(today, i);
+      boolean now = i == 0, met = achieved.contains(date);
+      LinearLayout cell = a.column();
+      cell.setGravity(Gravity.CENTER_HORIZONTAL);
+      a.pad(cell, 0, 8);
+      String dow = format(date, "EE").toUpperCase(Locale.getDefault());
+      TextView name = a.text(dow.substring(0, Math.min(2, dow.length())), 12, now ? 0xffffffff : MUTED, true);
+      name.setGravity(Gravity.CENTER);
+      cell.addView(name);
+      cell.addView(new Space(a), 1, a.dp(6));
+      TextView num = a.text(format(date, "d"), 15, now ? 0xffffffff : i > 0 ? MUTED : TEXT, true);
+      num.setGravity(Gravity.CENTER);
+      if (met && !now) num.setBackground(a.surface(0xffe1e8c6, 18));
+      cell.addView(num, a.dp(34), a.dp(34));
+      if (now) cell.setBackground(a.surface(INK, 26));
+      cell.setContentDescription(
+          format(date, "EEEE, MMM d") + (met ? ", goal met" : "") + (now ? ", today" : ""));
+      if (i < 0) {
+        cell.setBackground(
+            new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), null, a.surface(0xffffffff, 26)));
+        cell.setOnClickListener(
+            v -> {
+              a.day = date;
+              a.go("History");
+            });
       }
-      if (row + 1 < rowCount) a.space(grid, 9);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+      lp.setMargins(a.dp(2), 0, a.dp(2), 0);
+      strip.addView(cell, lp);
     }
-    LinearLayout controls = a.row(page);
-    controls.setGravity(Gravity.CENTER);
-    Button prev = compactButton("‹", "Previous activity page", () -> turn(-1)),
-        next = compactButton("›", "Next activity page", () -> turn(1));
-    prev.setEnabled(a.tilePage > 0);
-    next.setEnabled(a.tilePage + 1 < pages);
-    prev.setAlpha(prev.isEnabled() ? 1 : .35f);
-    next.setAlpha(next.isEnabled() ? 1 : .35f);
-    controls.addView(prev, a.dp(48), a.dp(40));
-    StringBuilder dots = new StringBuilder();
-    for (int i = 0; i < Math.min(pages, 8); i++) dots.append(i == a.tilePage ? "●  " : "○  ");
-    TextView count =
-        a.text(
-            pages <= 8 ? dots.toString().trim() : (a.tilePage + 1) + " / " + pages,
-            14,
-            GREEN,
-            false);
-    count.setGravity(Gravity.CENTER);
-    count.setContentDescription("Activity page " + (a.tilePage + 1) + " of " + pages);
-    a.flex(controls, count);
-    controls.addView(next, a.dp(48), a.dp(40));
-    prev.setBackgroundColor(0);
-    next.setBackgroundColor(0);
+  }
+
+  /** Mascot with a handwritten speech bubble carrying today's nudge. */
+  void buddy(LinearLayout page) {
+    boolean motion =
+        a.data.state.optBoolean("motion", true)
+            && Settings.Global.getFloat(a.getContentResolver(), "animator_duration_scale", 1) > 0;
+    boolean allDone = active > 0 && complete == active;
+    FrameLayout scene = new FrameLayout(a);
+    page.addView(scene, -1, a.dp(172));
+    Mascot mascot = new Mascot(a, allDone || complete > 0, motion);
+    mascot.setContentDescription("Daily momentum");
+    mascot.setOnClickListener(v -> momentum());
+    scene.addView(mascot, new FrameLayout.LayoutParams(a.dp(136), a.dp(136), Gravity.BOTTOM | Gravity.START));
+    String note =
+        allDone
+            ? "Good job! Every goal is done today."
+            : complete > 0
+                ? complete + " down, " + (active - complete) + " to go. Keep it rolling!"
+                : Rewards.daily(today).split("\\. ")[0] + ".";
+    TextView bubble = a.scribble(note, 14, TEXT);
+    bubble.setGravity(Gravity.CENTER_VERTICAL);
+    bubble.setPadding(a.dp(30), a.dp(14), a.dp(18), a.dp(26));
+    bubble.setBackground(new Bubble(a.dp(26), a.dp(12), 0xffeceedd));
+    bubble.setMaxLines(4);
+    bubble.setEllipsize(TextUtils.TruncateAt.END);
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.END);
+    lp.setMargins(a.dp(104), a.dp(4), 0, 0);
+    scene.addView(bubble, lp);
+    if (motion) {
+      bubble.setScaleX(.85f);
+      bubble.setScaleY(.85f);
+      bubble.setAlpha(0);
+      bubble.setPivotX(0);
+      bubble.setPivotY(a.dp(60));
+      bubble.animate().scaleX(1).scaleY(1).alpha(1).setStartDelay(120).setDuration(260).start();
+    }
+  }
+
+  void chips(LinearLayout page) {
+    HorizontalScrollView scroller = new HorizontalScrollView(a);
+    scroller.setHorizontalScrollBarEnabled(false);
+    scroller.setClipToPadding(false);
+    LinearLayout line = new LinearLayout(a);
+    scroller.addView(line);
+    page.addView(scroller, -1, -2);
+    for (String[] f : FILTERS) {
+      boolean selected = f[0].equals(a.filter);
+      TextView chip = a.text(f[1], 14, selected ? 0xffffffff : TEXT, true);
+      chip.setGravity(Gravity.CENTER);
+      a.pad(chip, 16, 0);
+      chip.setMinHeight(a.dp(38));
+      chip.setBackground(
+          new RippleDrawable(
+              ColorStateList.valueOf(0x223f9a4e), a.surface(selected ? INK : CARD, 20), null));
+      chip.setOnClickListener(v -> filter(f[0]));
+      chip.setContentDescription(f[1] + (selected ? ", selected" : " filter"));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, a.dp(38));
+      lp.setMarginEnd(a.dp(8));
+      line.addView(chip, lp);
+    }
+  }
+
+  /** List row in the style of a checklist card: icon, name, status, divider, goal. */
+  void row(LinearLayout page, JSONObject item) {
+    String cat = item.optString("cat"),
+        name = item.optString("name"),
+        unit = item.optString("unit"),
+        id = item.optString("id");
+    int goal = item.optInt("goal", 1), have = totals.getOrDefault(id, 0);
+    boolean finished = have >= goal;
+    LinearLayout card = new LinearLayout(a);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setPadding(a.dp(14), a.dp(14), a.dp(6), a.dp(14));
+    card.setBackground(
+        new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), a.glass(20), null));
+    ImageView glyph = new ImageView(a);
+    glyph.setImageResource(a.iconFor(cat));
+    glyph.setColorFilter(finished ? MUTED : TEXT);
+    card.addView(glyph, a.dp(24), a.dp(24));
+    card.addView(new Space(a), a.dp(14), 1);
+    LinearLayout copy = a.column();
+    a.flex(card, copy);
+    TextView title = a.text(name, 17, finished ? MUTED : TEXT, false);
+    title.setSingleLine();
+    title.setEllipsize(TextUtils.TruncateAt.END);
+    if (finished) title.setPaintFlags(title.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+    copy.addView(title);
+    String status;
+    int tone;
+    if (finished) {
+      status = "✓ Done";
+      tone = GREEN;
+    } else if (have > 0) {
+      status = "◐ " + have + " of " + goal + " " + unit;
+      tone = BLUE;
+    } else if (cat.equals("habit") && a.progress(item).current > 0) {
+      status = "↗ " + a.progress(item).current + "-day streak";
+      tone = GREEN;
+    } else if (a.data.totals(id).isEmpty()) {
+      status = "✱ New";
+      tone = PINK;
+    } else {
+      status = "○ Not started";
+      tone = MUTED;
+    }
+    TextView state = a.text(status, 13, tone, false);
+    state.setSingleLine();
+    state.setEllipsize(TextUtils.TruncateAt.END);
+    copy.addView(state);
+    View divider = new View(a);
+    divider.setBackgroundColor(0x1a1e211c);
+    LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(a.dp(1), a.dp(40));
+    line.setMargins(a.dp(10), 0, 0, 0);
+    card.addView(divider, line);
+    LinearLayout metric = a.column();
+    metric.setGravity(Gravity.CENTER);
+    TextView big = a.text("" + goal, 18, finished ? MUTED : TEXT, true);
+    big.setGravity(Gravity.CENTER);
+    TextView small = a.text(unit, 12, MUTED, false);
+    small.setGravity(Gravity.CENTER);
+    small.setSingleLine();
+    small.setEllipsize(TextUtils.TruncateAt.END);
+    metric.addView(big);
+    metric.addView(small);
+    metric.setBackground(
+        new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), null, a.surface(0xffffffff, 16)));
+    metric.setContentDescription(name + " details");
+    metric.setOnClickListener(
+        v -> {
+          if (cat.equals("habit")) a.habitDetails(item);
+          else a.tools.editActivity(item);
+        });
+    card.addView(metric, a.dp(68), a.dp(52));
+    card.setContentDescription(name + ", " + status + ", goal " + goal + " " + unit + ", tap to log");
+    card.setOnClickListener(v -> a.quick(item, null));
+    card.setOnLongClickListener(
+        v -> {
+          a.tools.editActivity(item);
+          return true;
+        });
+    page.addView(card, -1, -2);
+    a.space(page, 10);
   }
 
   String category(String key) {
@@ -190,28 +299,19 @@ final class TodayScreen {
         : key.substring(0, 1).toUpperCase(Locale.ROOT) + key.substring(1);
   }
 
-  Button compactButton(String title, String description, Runnable click) {
-    Button b = a.action(title, false, click);
-    b.setContentDescription(description);
-    b.setTextSize(20);
-    a.pad(b, 0, 0);
-    return b;
-  }
-
   void filter(String key) {
     a.filter = key;
-    a.tilePage = 0;
     a.render();
   }
 
   void filters(View v) {
     PopupMenu p = new PopupMenu(a, v);
-    for (String key : new String[] {"All", "habit", "fitness", "reading", "health"})
+    for (String[] f : FILTERS)
       p.getMenu()
-          .add(category(key))
+          .add(f[1])
           .setOnMenuItemClickListener(
               m -> {
-                filter(key);
+                filter(f[0]);
                 return true;
               });
     p.show();
@@ -240,9 +340,12 @@ final class TodayScreen {
   void momentum() {
     LinearLayout content = a.column();
     a.pad(content, 22, 14);
+    content.setGravity(Gravity.CENTER_HORIZONTAL);
     content.addView(Rewards.dailySprite(a), a.dp(70), a.dp(70));
+    a.space(content, 8);
     a.label(content, complete + " of " + active + " goals complete", 22, TEXT);
-    a.label(content, Rewards.daily(today), 16, MUTED);
+    a.space(content, 4);
+    content.addView(a.scribble(Rewards.daily(today), 15, MUTED));
     new AlertDialog.Builder(a)
         .setTitle("Daily momentum")
         .setView(content)
@@ -250,82 +353,42 @@ final class TodayScreen {
         .show();
   }
 
-  View tile(JSONObject item, boolean dense) {
-    String cat = item.optString("cat"),
-        name = item.optString("name"),
-        unit = item.optString("unit"),
-        id = item.optString("id");
-    LinearLayout tile = a.column();
-    a.pad(tile, 13, dense ? 6 : 13);
-    tile.setBackground(new RippleDrawable(ColorStateList.valueOf(0x257f9d72), a.glass(19), null));
-    LinearLayout icons = a.row(tile);
-    ImageView glyph = new ImageView(a);
-    glyph.setImageResource(a.iconFor(cat));
-    glyph.setColorFilter(0xffe5ebdc);
-    glyph.setBackground(a.glass(24));
-    a.pad(glyph, 6, 6);
-    icons.addView(glyph, a.dp(32), a.dp(32));
-    a.flex(icons, new Space(a));
-    Button detail =
-        compactButton(
-            "↗",
-            name + " details",
-            () -> {
-              if (cat.equals("habit")) a.habitDetails(item);
-              else a.tools.editActivity(item);
-            });
-    detail.setMinimumWidth(0);
-    detail.setMinWidth(0);
-    detail.setBackground(
-        new android.graphics.drawable.InsetDrawable(
-            new RippleDrawable(ColorStateList.valueOf(0x22ffffff), a.glass(22), null),
-            a.dp(5),
-            a.dp(2),
-            a.dp(5),
-            a.dp(2)));
-    icons.addView(detail, a.dp(42), a.dp(36));
-    tile.addView(new Space(a), new LinearLayout.LayoutParams(1, 0, 1));
-    TextView title = a.label(tile, name, 19, TEXT);
-    title.setMaxLines(1);
-    title.setEllipsize(TextUtils.TruncateAt.END);
-    String amount = totals.getOrDefault(id, 0) + " / " + item.optInt("goal", 1) + " " + unit;
-    TextView metric = a.label(tile, amount, 15, 0xffd9dfd7);
-    metric.setSingleLine();
-    metric.setEllipsize(TextUtils.TruncateAt.END);
-    if (cat.equals("habit") && !dense) {
-      TextView streak = a.label(tile, a.progress(item).current + " day streak", 13, GREEN);
-      streak.setSingleLine();
+  /** Rounded speech bubble with a small tail pointing down-left at the mascot. */
+  static final class Bubble extends Drawable {
+    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path path = new Path();
+    final float radius, tail;
+
+    Bubble(float radius, float tail, int color) {
+      this.radius = radius;
+      this.tail = tail;
+      paint.setColor(color);
     }
-    tile.setContentDescription(name + ", " + amount + ", tap to log");
-    tile.setOnClickListener(v -> a.quick(item, null));
-    tile.setOnLongClickListener(
-        v -> {
-          a.tools.editActivity(item);
-          return true;
-        });
-    return tile;
-  }
 
-  View addTile() {
-    LinearLayout tile = a.column();
-    tile.setGravity(Gravity.CENTER);
-    tile.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22ffffff), a.glass(19), null));
-    TextView plus = a.label(tile, "＋", 28, TEXT);
-    plus.setGravity(Gravity.CENTER);
-    TextView label = a.label(tile, "Add activity", 15, MUTED);
-    label.setGravity(Gravity.CENTER);
-    tile.setOnClickListener(v -> a.tools.editActivity(null));
-    return tile;
-  }
+    public void draw(Canvas c) {
+      Rect b = getBounds();
+      path.reset();
+      float bottom = b.bottom - tail;
+      path.addRoundRect(
+          new RectF(b.left + tail, b.top, b.right, bottom), radius, radius, Path.Direction.CW);
+      float x = b.left + tail + radius * .5f;
+      path.moveTo(x, bottom - radius * .5f);
+      path.lineTo(b.left, b.bottom);
+      path.lineTo(x + tail * 2.4f, bottom - 1);
+      path.close();
+      c.drawPath(path, paint);
+    }
 
-  void turn(int delta) {
-    int next = Math.max(0, Math.min(pages - 1, a.tilePage + delta));
-    if (next == a.tilePage) return;
-    a.tilePage = next;
-    build();
-    if (a.data.state.optBoolean("motion", true)) {
-      grid.setTranslationX(a.dp(15) * delta);
-      grid.animate().translationX(0).setDuration(150);
+    public void setAlpha(int alpha) {
+      paint.setAlpha(alpha);
+    }
+
+    public void setColorFilter(ColorFilter f) {
+      paint.setColorFilter(f);
+    }
+
+    public int getOpacity() {
+      return PixelFormat.TRANSLUCENT;
     }
   }
 }

@@ -41,8 +41,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   @Override
   public void onCreate(Bundle b) {
     super.onCreate(b);
-    getWindow().setStatusBarColor(BG);
-    getWindow().setNavigationBarColor(BG);
+    lightBars();
     sensors = getSystemService(SensorManager.class);
     gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
     data = new TempoData(this);
@@ -248,14 +247,23 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     handler.removeCallbacks(timer.tick);
     sensors.unregisterListener(this);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-    getWindow().getDecorView().setSystemUiVisibility(0);
-    layout(page.equals("Today"));
+    layout();
     if (!page.equals("Today")) {
       LinearLayout top = row(body);
-      TextView brand = text("Ⅲ   tempo.", 24, GREEN, true);
-      flex(top, brand);
-      btn(top, "Timers", false, () -> go("Timers"));
-      space(body, 12);
+      String heading =
+          page.equals("Timers")
+              ? "Timer studio"
+              : page.equals("Plans")
+                  ? "My plans"
+                  : page.equals("Graduated")
+                      ? "Graduated"
+                      : page.equals("History") ? "Activity log" : page.equals("Plan") ? "" : page;
+      TextView title = text(heading, 30, TEXT, true);
+      title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+      title.setLetterSpacing(-.02f);
+      flex(top, title);
+      if (!page.equals("Timers")) btn(top, "Timers", false, () -> go("Timers"));
+      space(body, 14);
     }
     switch (page) {
       case "Calendar":
@@ -285,25 +293,50 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       default:
         new TodayScreen(this).attach();
     }
+    dock();
+  }
+
+  /** Charcoal dock: the current destination expands into a green pill. */
+  void dock() {
     for (int i = 0; i < PAGES.length; i++) {
       String name = PAGES[i];
       boolean active = page.equals(name);
-      LinearLayout cell = column();
-      cell.setGravity(Gravity.CENTER);
-      flex(nav, cell);
+      if (active) {
+        boolean home = name.equals("Today");
+        LinearLayout pill = new LinearLayout(this);
+        pill.setGravity(Gravity.CENTER);
+        pad(pill, 18, 0);
+        pill.setBackground(
+            new RippleDrawable(ColorStateList.valueOf(0x44ffffff), surface(GREEN, 30), null));
+        if (!home) {
+          ImageView icon = new ImageView(this);
+          icon.setImageResource(ICONS[i]);
+          icon.setColorFilter(DEEP);
+          pill.addView(icon, dp(20), dp(20));
+          pill.addView(new Space(this), dp(8), 1);
+        }
+        TextView label = text(home ? "+  New habit" : name, 15, DEEP, true);
+        label.setSingleLine();
+        pill.addView(label);
+        pill.setContentDescription(home ? "New habit" : name);
+        pill.setOnClickListener(v -> {
+          if (home) tools.editActivity(null);
+          else go(name);
+        });
+        nav.addView(pill, new LinearLayout.LayoutParams(-2, dp(54)));
+        continue;
+      }
       ImageButton b = new ImageButton(this);
       b.setImageResource(ICONS[i]);
-      b.setColorFilter(active ? DEEP : TEXT);
-      pad(b, 11, 11);
+      b.setColorFilter(0xffd7d9cf);
+      b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+      pad(b, 14, 14);
       b.setContentDescription(name);
-      b.setBackground(
-          new RippleDrawable(
-              ColorStateList.valueOf(0x5577a05a), active ? surface(GREEN, 30) : glass(30), null));
+      GradientDrawable mask = surface(0xffffffff, 30);
+      b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, mask));
       b.setOnClickListener(v -> go(name));
-      cell.addView(b, dp(60), dp(60));
-      b.setSelected(active);
       if (android.os.Build.VERSION.SDK_INT >= 26) b.setTooltipText(name);
-      cell.setOnClickListener(v -> go(name));
+      nav.addView(b, new LinearLayout.LayoutParams(0, dp(54), 1));
     }
   }
 

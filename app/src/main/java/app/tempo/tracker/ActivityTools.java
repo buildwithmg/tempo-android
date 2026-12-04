@@ -122,7 +122,6 @@ final class ActivityTools {
   }
 
   void timers() {
-    a.label(a.body, "Timer studio", 30, TEXT);
     for (JSONObject it : active())
       if (Arrays.asList("timed", "reps").contains(it.optString("mode"))) {
         LinearLayout c = a.card(a.body);
@@ -132,7 +131,6 @@ final class ActivityTools {
   }
 
   void plans() {
-    a.label(a.body, "My plans", 30, TEXT);
     a.btn(a.body, "＋ Create plan", true, () -> editPlan(null));
     for (JSONObject p : a.data.plans()) {
       LinearLayout c = a.card(a.body);
@@ -316,7 +314,6 @@ final class ActivityTools {
   }
 
   void graduated() {
-    a.label(a.body, "Graduated habits", 28, TEXT);
     int n = 0;
     for (JSONObject it : a.data.items())
       if (it.optBoolean("graduated")) {
@@ -343,7 +340,6 @@ final class ActivityTools {
   }
 
   void settings() {
-    a.label(a.body, "Settings", 30, TEXT);
     toggle("Gentle chimes", "sound", true, true);
     toggle("Celebration animations", "motion", true, true);
     toggle("Pick up phone to finish a set", "gyro", false, a.gyro != null);
