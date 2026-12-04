@@ -124,7 +124,39 @@ abstract class NativeScreen extends Activity {
   }
 
   void btn(LinearLayout p, String s, boolean bright, Runnable f) {
-    p.addView(action(s, bright, f));
+    Button b = action(s, bright, f);
+    if (p.getOrientation() == LinearLayout.VERTICAL) {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
+      lp.setMargins(0, 0, 0, dp(10));
+      p.addView(b, lp);
+    } else {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+      if (p.getChildCount() > 0) lp.setMarginStart(dp(8));
+      p.addView(b, lp);
+    }
+  }
+
+  /** Thin rounded progress track. */
+  View meter(LinearLayout p, int value, int max, int color) {
+    float fraction = max <= 0 ? 0 : Math.max(0, Math.min(1, value / (float) max));
+    View v =
+        new View(this) {
+          final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+          @Override
+          protected void onDraw(Canvas c) {
+            float h = getHeight(), w = getWidth();
+            paint.setColor(0x1a1e211c);
+            c.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
+            if (fraction > 0) {
+              paint.setColor(color);
+              c.drawRoundRect(0, 0, Math.max(h, w * fraction), h, h / 2, h / 2, paint);
+            }
+          }
+        };
+    v.setContentDescription(value + " of " + max);
+    p.addView(v, new LinearLayout.LayoutParams(-1, dp(6)));
+    return v;
   }
 
   LinearLayout card(LinearLayout p) {
@@ -132,31 +164,45 @@ abstract class NativeScreen extends Activity {
     pad(c, 16, 14);
     c.setBackground(glass(20));
     p.addView(c);
-    space(p, 7);
+    space(p, 12);
     return c;
   }
 
+  TextView fieldLabel(LinearLayout p, String name) {
+    space(p, 10);
+    TextView v = label(p, name, 13, MUTED);
+    v.setPadding(dp(4), 0, 0, dp(6));
+    return v;
+  }
+
   EditText input(LinearLayout p, String name, String value, boolean number) {
-    label(p, name, 14, MUTED);
+    fieldLabel(p, name);
     EditText e = new EditText(this);
     e.setSingleLine();
+    e.setTextSize(16);
+    e.setTextColor(TEXT);
+    e.setHintTextColor(0xffa3a89c);
+    e.setBackground(glass(16));
+    e.setPadding(dp(16), dp(13), dp(16), dp(13));
     e.setInputType(
         number
             ? InputType.TYPE_CLASS_NUMBER
             : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
     e.setText(value);
-    p.addView(e);
+    p.addView(e, -1, -2);
     return e;
   }
 
   Spinner choices(LinearLayout p, String name, List<String> options, int selection) {
-    label(p, name, 14, MUTED);
+    fieldLabel(p, name);
     Spinner s = new Spinner(this);
+    s.setBackground(glass(16));
+    s.setPadding(dp(4), 0, dp(4), 0);
     ArrayAdapter<String> adapter =
         new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options);
     s.setAdapter(adapter);
     s.setSelection(Math.max(0, selection));
-    p.addView(s, -1, dp(48));
+    p.addView(s, -1, dp(50));
     return s;
   }
 
@@ -164,36 +210,157 @@ abstract class NativeScreen extends Activity {
     boolean run();
   }
 
+  /** In-app bottom sheet that replaces stock Android dialogs. */
+  final class Sheet {
+    final FrameLayout scrim = new FrameLayout(NativeScreen.this);
+    final LinearLayout panel = column(), content = column(), actions = new LinearLayout(NativeScreen.this);
+    final FrameLayout host;
+
+    Sheet(String title) {
+      host = stage;
+      scrim.setBackgroundColor(0x66161a14);
+      scrim.setClickable(true);
+      scrim.setElevation(dp(24));
+      scrim.setOnClickListener(v -> close());
+      GradientDrawable bg = new GradientDrawable();
+      bg.setColor(BG);
+      float r = dp(30);
+      bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+      panel.setBackground(bg);
+      panel.setClickable(true);
+      panel.setElevation(dp(16));
+      panel.setPadding(dp(22), dp(10), dp(22), dp(18));
+      View grip = new View(NativeScreen.this);
+      grip.setBackground(surface(0xffd9dccb, 3));
+      LinearLayout.LayoutParams g = new LinearLayout.LayoutParams(dp(40), dp(5));
+      g.gravity = Gravity.CENTER_HORIZONTAL;
+      g.setMargins(0, 0, 0, dp(14));
+      panel.addView(grip, g);
+      if (title != null && !title.isEmpty()) {
+        TextView t = text(title, 22, TEXT, true);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        panel.addView(t);
+      }
+      ScrollView scroll =
+          new ScrollView(NativeScreen.this) {
+            @Override
+            protected void onMeasure(int w, int h) {
+              int max = (int) (host.getHeight() * .68f);
+              super.onMeasure(
+                  w, max > 0 ? MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST) : h);
+            }
+          };
+      scroll.addView(content);
+      panel.addView(scroll, -1, -2);
+      actions.setGravity(Gravity.CENTER_VERTICAL);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, dp(16), 0, 0);
+      panel.addView(actions, lp);
+      scrim.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    }
+
+    Sheet message(String m) {
+      space(content, 6);
+      label(content, m, 16, MUTED);
+      return this;
+    }
+
+    Button button(String title, boolean bright, Runnable click) {
+      Button b = action(title, bright, click);
+      b.setTextSize(15);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1);
+      if (actions.getChildCount() > 0) lp.setMarginStart(dp(10));
+      actions.addView(b, lp);
+      return b;
+    }
+
+    Sheet show() {
+      if (sheet != null) sheet.close();
+      sheet = this;
+      host.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+      scrim.setAlpha(0);
+      scrim.animate().alpha(1).setDuration(160).start();
+      panel.setTranslationY(dp(120));
+      panel.animate().translationY(0).setDuration(220).start();
+      return this;
+    }
+
+    void close() {
+      if (sheet == this) sheet = null;
+      View focus = getCurrentFocus();
+      if (focus != null)
+        ((android.view.inputmethod.InputMethodManager)
+                getSystemService(INPUT_METHOD_SERVICE))
+            .hideSoftInputFromWindow(focus.getWindowToken(), 0);
+      if (scrim.getParent() instanceof ViewGroup) ((ViewGroup) scrim.getParent()).removeView(scrim);
+    }
+  }
+
+  Sheet sheet;
+
+  boolean closeSheet() {
+    if (sheet == null || !sheet.scrim.isAttachedToWindow()) {
+      sheet = null;
+      return false;
+    }
+    sheet.close();
+    return true;
+  }
+
   void form(String title, LinearLayout fields, String positive, Save save) {
-    ScrollView wrapper = new ScrollView(this);
-    pad(fields, 20, 6);
-    wrapper.addView(fields);
-    AlertDialog dlg =
-        new AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(wrapper)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(positive, null)
-            .create();
-    dlg.show();
-    dlg.getButton(-1)
-        .setOnClickListener(
-            v -> {
-              try {
-                if (save.run()) dlg.dismiss();
-              } catch (IllegalArgumentException e) {
-                say(e.getMessage());
-              }
-            });
+    Sheet s = new Sheet(title);
+    s.content.addView(fields);
+    s.button("Cancel", false, s::close);
+    s.button(
+        positive,
+        true,
+        () -> {
+          try {
+            if (save.run()) s.close();
+          } catch (IllegalArgumentException e) {
+            say(e.getMessage());
+          }
+        });
+    s.show();
   }
 
   void confirm(String title, String message, String yes, Runnable f) {
-    new AlertDialog.Builder(this)
-        .setTitle(title)
-        .setMessage(message)
-        .setNegativeButton("Cancel", null)
-        .setPositiveButton(yes, (d, w) -> f.run())
-        .show();
+    Sheet s = new Sheet(title).message(message);
+    s.button("Cancel", false, s::close);
+    s.button(
+        yes,
+        true,
+        () -> {
+          s.close();
+          f.run();
+        });
+    s.show();
+  }
+
+  /** A list of choices shown as tappable rows inside a sheet. */
+  void pick(String title, List<String> options, Index chosen) {
+    Sheet s = new Sheet(title);
+    for (int i = 0; i < options.size(); i++) {
+      int at = i;
+      TextView row = text(options.get(i), 17, TEXT, false);
+      row.setPadding(dp(16), dp(15), dp(16), dp(15));
+      row.setBackground(
+          new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), glass(16), null));
+      row.setOnClickListener(
+          v -> {
+            s.close();
+            chosen.pick(at);
+          });
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+      lp.setMargins(0, dp(8), 0, 0);
+      s.content.addView(row, lp);
+    }
+    s.button("Cancel", false, s::close);
+    s.show();
+  }
+
+  interface Index {
+    void pick(int i);
   }
 
   int value(EditText e, int min, int max) {
@@ -223,6 +390,7 @@ abstract class NativeScreen extends Activity {
   }
 
   void layout() {
+    sheet = null;
     lightBars();
     stage = new FrameLayout(this);
     shell = column();

@@ -17,34 +17,27 @@ final class History {
     LinearLayout panel = a.card(a.body);
     panel.setBackground(a.glass(22));
     LinearLayout title = a.row(panel);
-    a.flex(title, a.text(format(day, "MMMM yyyy"), 23, TEXT, true));
-    a.btn(
-        title,
-        "Today",
-        false,
-        () -> {
-          a.day = today();
-          a.render();
-        });
-    LinearLayout arrows = a.row(panel);
-    a.flex(
-        arrows,
-        a.action(
-            "‹  Month",
-            false,
-            () -> {
-              a.day = move(day, Calendar.MONTH, -1);
-              a.render();
-            }));
-    a.flex(
-        arrows,
-        a.action(
-            "Month  ›",
-            false,
-            () -> {
-              a.day = move(day, Calendar.MONTH, 1);
-              a.render();
-            }));
+    Button back = arrow(a, "‹", "Previous month", () -> {
+      a.day = move(day, Calendar.MONTH, -1);
+      a.render();
+    });
+    title.addView(back, a.dp(44), a.dp(44));
+    TextView month = a.text(format(day, "MMMM yyyy"), 21, TEXT, true);
+    month.setGravity(Gravity.CENTER);
+    a.flex(title, month);
+    Button ahead = arrow(a, "›", "Next month", () -> {
+      a.day = move(day, Calendar.MONTH, 1);
+      a.render();
+    });
+    title.addView(ahead, a.dp(44), a.dp(44));
+    if (!day.equals(today())) {
+      month.setOnClickListener(v -> {
+        a.day = today();
+        a.render();
+      });
+      month.setContentDescription(format(day, "MMMM yyyy") + ", tap to return to today");
+    }
+    a.space(panel, 10);
     String start = offset(first, -((c.get(Calendar.DAY_OF_WEEK) + 5) % 7));
     LinearLayout hdr = a.row(panel);
     for (int i = 0; i < 7; i++) {
@@ -84,14 +77,24 @@ final class History {
           false,
           () -> {
             List<JSONObject> items = a.tools.active();
-            String[] names = new String[items.size()];
-            for (int i = 0; i < items.size(); i++) names[i] = items.get(i).optString("name");
-            new android.app.AlertDialog.Builder(a)
-                .setTitle("Choose activity")
-                .setItems(names, (dlg, index) -> a.quick(items.get(index), null))
-                .show();
+            List<String> names = new ArrayList<>();
+            for (JSONObject it : items) names.add(it.optString("name"));
+            a.pick("Log for " + format(day, "EEE, MMM d"), names, index -> a.quick(items.get(index), null));
           });
     a.history(a.data.logs(day, offset(day, 1), null));
+  }
+
+  static Button arrow(MainActivity a, String glyph, String description, Runnable click) {
+    Button b = a.action(glyph, false, click);
+    b.setTextSize(20);
+    a.pad(b, 0, 0);
+    b.setMinimumWidth(0);
+    b.setMinWidth(0);
+    b.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x223f9a4e), a.surface(BG, 22), null));
+    b.setContentDescription(description);
+    return b;
   }
 
   static String start(String key, String gran) {
@@ -119,6 +122,7 @@ final class History {
                 a.period = p;
                 a.render();
               }));
+    a.space(a.body, 8);
     List<JSONObject> items = a.data.items();
     items.add(focus());
     List<String> names = new ArrayList<>();
@@ -143,6 +147,7 @@ final class History {
     String s = start(a.anchor, a.period),
         e = shiftPeriod(s, a.period, 1),
         prev = shiftPeriod(s, a.period, -1);
+    a.space(a.body, 16);
     LinearLayout range = a.row(a.body);
     a.btn(
         range,
@@ -185,9 +190,11 @@ final class History {
       oldBest = Math.max(oldBest, l.optInt("v"));
     }
     String unit = a.data.find(a.metric).optString("unit");
+    a.space(a.body, 16);
     LinearLayout chart = a.card(a.body);
     a.label(chart, total + " " + unit, 28, GREEN);
     a.label(chart, "Period total · " + change(total - before, past, logs, unit), 14, MUTED);
+    a.space(chart, 16);
     if (!logs.isEmpty()) {
       HorizontalScrollView sv = new HorizontalScrollView(a);
       chart.addView(sv);
@@ -218,14 +225,17 @@ final class History {
         a.label(col, tags.get(i), 12, MUTED);
       }
     } else a.label(chart, "No entries this period", 15, MUTED);
+    a.space(a.body, 4);
     LinearLayout stats = a.card(a.body);
     a.label(stats, "Best entry   " + best + " " + unit, 19, TEXT);
     a.label(stats, change(best - oldBest, past, logs, unit), 14, MUTED);
+    a.space(stats, 12);
     a.label(
         stats,
         "Best day   " + (sums.isEmpty() ? 0 : Collections.max(sums.values())) + " " + unit,
         17,
         TEXT);
+    a.space(stats, 8);
     a.label(
         stats,
         "Active streak   " + new Progress(a.data.totals(null), 1, today()).current + " days",

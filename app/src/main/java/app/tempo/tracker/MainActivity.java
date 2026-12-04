@@ -25,6 +25,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       planId,
       filter = "All";
   int tilePage, rewardCount;
+  String homeDay = today();
   View reward;
   boolean ready, visible;
   ToneGenerator tone;
@@ -42,6 +43,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   public void onCreate(Bundle b) {
     super.onCreate(b);
     lightBars();
+    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     sensors = getSystemService(SensorManager.class);
     gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
     data = new TempoData(this);
@@ -212,6 +214,12 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
 
   @Override
   public void onBackPressed() {
+    if (closeSheet()) return;
+    if (ready && page.equals("Today") && !homeDay.equals(today())) {
+      homeDay = today();
+      render();
+      return;
+    }
     if (ready && timer.running()) {
       timer.askEnd();
       return;
@@ -233,6 +241,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   }
 
   void go(String next) {
+    if (next.equals("Today") && !page.equals("Today")) homeDay = today();
     page = next;
     if (next.equals("Today")) day = today();
     render();
@@ -426,17 +435,20 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       mark.setContentDescription(format(date, "MMM d") + (done ? ", complete" : ", open"));
       flex(week, mark);
     }
-    ScrollView wrap = new ScrollView(this);
-    wrap.addView(detail);
-    AlertDialog.Builder b =
-        new AlertDialog.Builder(this)
-            .setTitle(a.optString("name"))
-            .setView(wrap)
-            .setNegativeButton("Close", null)
-            .setNeutralButton("Edit routine", (d, w) -> tools.editActivity(a));
+    detail.setPadding(0, 0, 0, 0);
+    Sheet sh = new Sheet(a.optString("name"));
+    sh.content.addView(detail);
+    sh.button("Edit", false, () -> {
+      sh.close();
+      tools.editActivity(a);
+    });
     if (p.days >= 90 && !a.optBoolean("graduated"))
-      b.setPositiveButton("Graduate", (d, w) -> graduate(a));
-    b.show();
+      sh.button("Graduate", true, () -> {
+        sh.close();
+        graduate(a);
+      });
+    else sh.button("Close", true, sh::close);
+    sh.show();
   }
 
   void graduate(JSONObject a) {

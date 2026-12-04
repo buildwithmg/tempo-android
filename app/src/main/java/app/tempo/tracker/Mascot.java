@@ -15,11 +15,14 @@ final class Mascot extends View {
   private final Path shape = new Path(), lip = new Path();
   private final boolean cheer;
   private float lift;
+  private final boolean motion;
+  private final long born = android.os.SystemClock.uptimeMillis();
   private ValueAnimator bob;
 
   Mascot(Context c, boolean cheer, boolean motion) {
     super(c);
     this.cheer = cheer;
+    this.motion = motion;
     body.setColor(0xff4ca35a);
     shade.setColor(0xff3f9050);
     ground.setColor(0xffe6e8d3);
@@ -78,26 +81,46 @@ final class Mascot extends View {
     c.restore();
     c.drawPath(shape, body);
     face.setStrokeWidth(size * .035f);
+    long t = motion ? android.os.SystemClock.uptimeMillis() - born : 0;
+    // Blink roughly every 3.4 s (with a quick double blink now and then), glance side to side.
+    long cycle = t % 3400;
+    float blink = cycle < 140 ? Math.abs(cycle - 70) / 70f : 1;
+    if (t % 13600 > 3400 * 3 && cycle > 260 && cycle < 400) blink = Math.abs(cycle - 330) / 70f;
+    blink = Math.max(.08f, Math.min(1, blink));
+    float look = (float) Math.sin(t / 1900.0) * r * .07f;
+    // Chatter while the speech bubble appears, then settle into a slow breathing smile.
+    float talk =
+        t < 2400
+            ? (float) (Math.sin(t / 110.0) * .5 + .5)
+            : (float) (Math.sin(t / 900.0) * .15 + .3);
     float eyeY = cy - r * .08f, gap = r * .26f;
+    c.save();
+    c.translate(look, 0);
     if (cheer) {
-      RectF left = new RectF(cx - gap - r * .1f, eyeY - r * .1f, cx - gap + r * .1f, eyeY + r * .1f);
-      RectF right = new RectF(cx + gap - r * .1f, eyeY - r * .1f, cx + gap + r * .1f, eyeY + r * .1f);
-      c.drawArc(left, 200, 140, false, face);
-      c.drawArc(right, 200, 140, false, face);
+      float er = r * .1f;
+      for (float ex : new float[] {cx - gap, cx + gap}) {
+        c.save();
+        c.scale(1, blink, ex, eyeY);
+        c.drawArc(new RectF(ex - er, eyeY - er, ex + er, eyeY + er), 200, 140, false, face);
+        c.restore();
+      }
     } else {
-      c.drawLine(cx - gap, eyeY - r * .08f, cx - gap, eyeY + r * .04f, face);
-      c.drawLine(cx + gap, eyeY - r * .08f, cx + gap, eyeY + r * .04f, face);
+      float top = r * .08f * blink, bottom = r * .04f * blink;
+      c.drawLine(cx - gap, eyeY - top, cx - gap, eyeY + bottom + .01f, face);
+      c.drawLine(cx + gap, eyeY - top, cx + gap, eyeY + bottom + .01f, face);
     }
-    float my = eyeY + r * .22f, mw = r * (cheer ? .24f : .2f);
+    float my = eyeY + r * .22f, mw = r * (cheer ? .24f : .2f) * (.92f + .1f * talk);
+    float depth = mw * (cheer ? 1.1f + .5f * talk : 1.2f + .3f * talk);
     lip.reset();
     lip.moveTo(cx - mw, my);
     lip.lineTo(cx + mw, my);
-    lip.quadTo(cx + mw, my + mw * 1.5f, cx, my + mw * 1.5f);
-    lip.quadTo(cx - mw, my + mw * 1.5f, cx - mw, my);
+    lip.quadTo(cx + mw, my + depth, cx, my + depth);
+    lip.quadTo(cx - mw, my + depth, cx - mw, my);
     lip.close();
     mouth.setStyle(cheer ? Paint.Style.FILL : Paint.Style.STROKE);
     mouth.setStrokeWidth(size * .03f);
     mouth.setStrokeJoin(Paint.Join.ROUND);
     c.drawPath(lip, mouth);
+    c.restore();
   }
 }

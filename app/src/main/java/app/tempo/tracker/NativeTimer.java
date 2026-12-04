@@ -32,53 +32,85 @@ final class NativeTimer {
     return timer() != null;
   }
 
-  void setup(JSONObject item, String plan) {
+  /** Saved timer settings per activity: work seconds, sets and rest seconds. */
+  int[] prefs(JSONObject item) {
     boolean focus = item.optString("id").equals("focus");
-    LinearLayout f = a.column();
+    JSONObject all = a.data.state.optJSONObject("timerPrefs");
+    JSONObject p = all == null ? null : all.optJSONObject(item.optString("id"));
+    int work =
+        focus ? 1500 : item.optString("mode").equals("reps") ? 45 : item.optInt("goal", 60);
+    int[] d = {work, focus ? 1 : 3, focus ? 300 : 30};
+    if (p == null) return d;
+    return new int[] {p.optInt("work", d[0]), p.optInt("sets", d[1]), p.optInt("rest", d[2])};
+  }
+
+  /** Adds the timer fields to a form and returns a saver for them. */
+  Runnable timerFields(LinearLayout f, JSONObject item) {
+    boolean focus = item.optString("id").equals("focus");
+    int[] p = prefs(item);
+    int scale = focus ? 60 : 1;
     EditText duration =
         a.input(
             f,
             focus ? "Work interval (minutes)" : "Set duration (seconds)",
-            focus ? "25" : item.optString("mode").equals("reps") ? "45" : item.optString("goal"),
+            "" + p[0] / scale,
             true);
-    EditText sets = a.input(f, "Number of sets", focus ? "1" : "3", true),
-        rest = a.input(f, focus ? "Break (minutes)" : "Rest (seconds)", focus ? "5" : "30", true);
+    EditText sets = a.input(f, "Number of sets", "" + p[1], true),
+        rest = a.input(f, focus ? "Break (minutes)" : "Rest between sets (seconds)", "" + p[2] / scale, true);
+    return () -> {
+      int seconds = a.value(duration, 1, focus ? 240 : 86400) * scale,
+          total = a.value(sets, 1, 100),
+          pause = a.value(rest, 0, focus ? 240 : 3600) * scale;
+      JSONObject all = a.data.state.optJSONObject("timerPrefs");
+      if (all == null) put(a.data.state, "timerPrefs", all = new JSONObject());
+      put(all, item.optString("id"), obj("work", seconds, "sets", total, "rest", pause));
+    };
+  }
+
+  void configure(JSONObject item, String plan) {
+    LinearLayout f = a.column();
+    Runnable save = timerFields(f, item);
     a.form(
         item.optString("name"),
         f,
-        "Start",
+        "Save & start",
         () -> {
-          int seconds = a.value(duration, 1, focus ? 240 : 86400) * (focus ? 60 : 1),
-              total = a.value(sets, 1, 100),
-              pause = a.value(rest, 0, focus ? 240 : 3600) * (focus ? 60 : 1);
-          put(
-              a.data.state,
-              "timer",
-              obj(
-                  "id",
-                  item.optString("id"),
-                  "day",
-                  plan == null
-                      ? (a.page.equals("Timers") ? today() : a.day)
-                      : a.data.state.optJSONObject("planRun").optString("day"),
-                  "planId",
-                  plan,
-                  "phase",
-                  "work",
-                  "start",
-                  System.currentTimeMillis(),
-                  "set",
-                  1,
-                  "total",
-                  total,
-                  "duration",
-                  seconds,
-                  "rest",
-                  pause));
+          save.run();
           a.data.save();
-          screen();
+          setup(item, plan);
           return true;
         });
+  }
+
+  void setup(JSONObject item, String plan) {
+    int[] p = prefs(item);
+    put(
+        a.data.state,
+        "timer",
+        obj(
+            "id",
+            item.optString("id"),
+            "day",
+            plan == null
+                ? (a.page.equals("Timers") ? today() : a.day)
+                : a.data.state.optJSONObject("planRun").optString("day"),
+            "planId",
+            plan,
+            "phase",
+            "work",
+            "start",
+            System.currentTimeMillis(),
+            "set",
+            1,
+            "total",
+            p[1],
+            "duration",
+            p[0],
+            "rest",
+            p[2]));
+    a.data.save();
+    a.closeSheet();
+    screen();
   }
 
   void screen() {

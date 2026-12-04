@@ -77,10 +77,17 @@ final class ActivityTools {
     cue.setHint("finish my morning coffee");
     tiny.setHint("Open the book and read one paragraph");
     reward.setHint("Enjoy a quiet minute by the window");
+    Runnable timerSave = null;
+    if (existing != null && Arrays.asList("timed", "reps").contains(old.optString("mode"))) {
+      a.space(f, 8);
+      a.label(f, "Timer", 18, TEXT);
+      timerSave = a.timer.timerFields(f, old);
+    }
+    Runnable saveTimer = timerSave;
     select(cat, i -> habits.setVisibility(i == 0 ? View.VISIBLE : View.GONE));
     select(mode, i -> units.setVisibility(i == 1 ? View.VISIBLE : View.GONE));
     a.form(
-        existing == null ? "New activity" : "Edit routine",
+        existing == null ? "New activity" : "Edit activity",
         f,
         "Save",
         () -> {
@@ -102,6 +109,7 @@ final class ActivityTools {
           put(old, "cue", a.val(cue));
           put(old, "tiny", a.val(tiny));
           put(old, "reward", a.val(reward));
+          if (saveTimer != null) saveTimer.run();
           if (existing == null) {
             a.data.state.optJSONArray("items").put(old);
             a.filter = old.optString("cat");
@@ -126,24 +134,111 @@ final class ActivityTools {
       if (Arrays.asList("timed", "reps").contains(it.optString("mode"))) {
         LinearLayout c = a.card(a.body);
         a.label(c, it.optString("name"), 20, TEXT);
-        a.btn(c, "Start timer", false, () -> a.timer.setup(it, null));
+        int[] p = a.timer.prefs(it);
+        a.label(
+            c,
+            p[1] + " × " + (it.optString("id").equals("focus") ? p[0] / 60 + " min" : p[0] + " sec")
+                + " · rest " + (it.optString("id").equals("focus") ? p[2] / 60 + " min" : p[2] + " sec"),
+            14,
+            MUTED);
+        a.space(c, 8);
+        LinearLayout actions = a.row(c);
+        a.btn(actions, "Start", true, () -> a.timer.setup(it, null));
+        a.btn(actions, "Adjust", false, () -> a.timer.configure(it, null));
       }
   }
 
   void plans() {
-    a.btn(a.body, "＋ Create plan", true, () -> editPlan(null));
+    Library.fresh(a.data, true);
+    a.btn(a.body, "＋ Create your own routine", true, () -> editPlan(null));
     for (JSONObject p : a.data.plans()) {
       LinearLayout c = a.card(a.body);
-      a.label(c, p.optJSONArray("steps").length() + " activities", 14, MUTED);
-      a.btn(
-          c,
-          p.optString("name"),
-          false,
-          () -> {
+      c.setOnClickListener(
+          v -> {
             a.planId = p.optString("id");
             a.go("Plan");
           });
+      a.label(c, p.optString("name"), 19, TEXT);
+      a.label(
+          c,
+          p.optJSONArray("steps").length()
+              + " exercises"
+              + (p.optBoolean("daily") ? " · daily routine on Today" : ""),
+          14,
+          MUTED);
     }
+    int days = Library.practiceDays(a.data);
+    a.section("Workout library");
+    a.label(
+        a.body,
+        "New routines unlock as your practice days add up. You have " + days + " so far.",
+        15,
+        MUTED);
+    a.space(a.body, 12);
+    for (Library.Routine r : Library.ROUTINES) {
+      boolean open = days >= r.unlock;
+      JSONObject have = Library.added(a.data, r);
+      LinearLayout c = a.card(a.body);
+      LinearLayout head = a.row(c);
+      a.flex(head, a.text((open ? "" : "🔒  ") + r.name, 19, open ? TEXT : MUTED, true));
+      a.label(c, r.blurb, 14, MUTED);
+      StringBuilder list = new StringBuilder();
+      for (Object[] step : r.steps)
+        list.append(list.length() == 0 ? "" : " · ").append(step[1]).append(" ").append(step[4])
+            .append(" ").append(step[3]);
+      a.space(c, 6);
+      a.label(c, list.toString(), 13, open ? TEXT : MUTED);
+      a.space(c, 10);
+      if (!open) {
+        a.meter(c, days, r.unlock, GREEN);
+        a.space(c, 4);
+        a.label(c, "Unlocks in " + (r.unlock - days) + " more practice days", 13, MUTED);
+      } else if (have != null)
+        a.btn(c, "Start · added to Today", false, () -> startPlan(have, today()));
+      else
+        a.btn(
+            c,
+            "Add as daily routine",
+            true,
+            () -> {
+              Library.add(a.data, r);
+              a.say(r.name + " added to Today");
+              a.render();
+            });
+    }
+  }
+
+  /** Starts or continues a routine from the first step not yet finished on {@code day}. */
+  void startPlan(JSONObject p, String day) {
+    JSONObject run = a.data.state.optJSONObject("planRun");
+    String id = p.optString("id");
+    JSONArray steps = p.optJSONArray("steps");
+    Runnable go =
+        () -> {
+          Map<String, Integer> sums = new HashMap<>();
+          for (JSONObject log : a.data.logs(day, offset(day, 1), null))
+            sums.merge(log.optString("id"), log.optInt("v"), Integer::sum);
+          int index = -1;
+          for (int i = 0; i < steps.length(); i++) {
+            JSONObject it = a.data.find(steps.optString(i));
+            if (it == null || it.optBoolean("graduated")) continue;
+            if (sums.getOrDefault(it.optString("id"), 0) < it.optInt("goal", 1)) {
+              index = i;
+              break;
+            }
+          }
+          if (index < 0) {
+            a.say(p.optString("name") + " is already complete");
+            return;
+          }
+          put(a.data.state, "planRun", obj("id", id, "index", index, "day", day));
+          a.data.save();
+          a.planId = id;
+          a.quick(a.data.find(steps.optString(index)), id);
+        };
+    if (run != null && !id.equals(run.optString("id")))
+      a.confirm("Switch routines?", "Completed entries stay in your history.", "Switch", go);
+    else go.run();
   }
 
   void editPlan(JSONObject old) {
@@ -156,6 +251,13 @@ final class ActivityTools {
     if (old != null)
       for (int i = 0; i < old.optJSONArray("steps").length(); i++)
         ids.add(old.optJSONArray("steps").optString(i));
+    CheckBox daily = new CheckBox(a);
+    daily.setText("Show on Today as a daily routine");
+    daily.setTextColor(TEXT);
+    daily.setChecked(old == null || old.optBoolean("daily"));
+    a.space(f, 8);
+    f.addView(daily);
+    a.fieldLabel(f, "Exercises in order");
     LinearLayout list = a.column();
     f.addView(list);
     Runnable draw =
@@ -200,6 +302,7 @@ final class ActivityTools {
           JSONObject p = old == null ? obj("id", "p" + UUID.randomUUID()) : old;
           put(p, "name", a.val(name));
           put(p, "steps", new JSONArray(ids));
+          put(p, "daily", daily.isChecked());
           if (old == null) a.data.state.optJSONArray("plans").put(p);
           a.data.save();
           a.render();
@@ -343,8 +446,12 @@ final class ActivityTools {
     toggle("Gentle chimes", "sound", true, true);
     toggle("Celebration animations", "motion", true, true);
     toggle("Pick up phone to finish a set", "gyro", false, a.gyro != null);
+    a.space(a.body, 12);
     a.btn(a.body, "Graduated habits", false, () -> a.go("Graduated"));
+    a.btn(a.body, "Workout library", false, () -> a.go("Plans"));
     a.section("Daily reminders");
+    a.label(a.body, "Gentle nudges at the times you choose.", 14, MUTED);
+    a.space(a.body, 12);
     a.btn(
         a.body,
         "Water schedule",
@@ -362,6 +469,7 @@ final class ActivityTools {
     List<JSONObject> list = reminders();
     if (!list.isEmpty() && !Reminders.enabled(a))
       a.btn(a.body, "Enable notifications", true, this::permission);
+    if (!list.isEmpty()) a.space(a.body, 8);
     for (JSONObject r : list) {
       LinearLayout c = a.card(a.body);
       a.label(c, r.optString("name"), 19, TEXT);
@@ -378,6 +486,7 @@ final class ActivityTools {
               14,
               MUTED);
       else a.label(c, "Daily · " + time(r.optInt("hour") * 60 + r.optInt("minute")), 15, MUTED);
+      a.space(c, 8);
       LinearLayout actions = a.row(c);
       a.btn(actions, "Edit", false, () -> reminder(r, r.optString("target"), false));
       a.btn(
@@ -491,6 +600,7 @@ final class ActivityTools {
             false,
             () -> fields.add(new WindowRow(windows, 1020, 1320, 120, fields)));
     f.addView(add);
+    TextView alerts = a.text("", 14, MUTED, false);
     Button preview =
         a.action(
             "Preview alerts",
@@ -505,22 +615,23 @@ final class ActivityTools {
                 }
                 List<String> labels = new ArrayList<>();
                 for (int t : times) labels.add(time(t));
-                new AlertDialog.Builder(a)
-                    .setTitle(times.size() + " alerts per day")
-                    .setMessage(android.text.TextUtils.join(" · ", labels))
-                    .setPositiveButton("Done", null)
-                    .show();
+                alerts.setText(
+                    times.size() + " alerts per day: " + android.text.TextUtils.join(" · ", labels));
               } catch (IllegalArgumentException e) {
                 a.say(e.getMessage());
               }
             });
+    a.space(f, 8);
     f.addView(preview);
+    a.space(f, 6);
+    f.addView(alerts);
     select(
         mode,
         i -> {
           single.setVisibility(i == 0 ? View.VISIBLE : View.GONE);
           windows.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
           add.setVisibility(windows.getVisibility());
+          alerts.setVisibility(windows.getVisibility());
           preview.setVisibility(windows.getVisibility());
         });
     a.form(
