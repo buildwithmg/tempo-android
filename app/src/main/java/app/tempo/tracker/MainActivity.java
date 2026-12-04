@@ -73,7 +73,6 @@ public class MainActivity extends Activity implements SensorEventListener {
             try {
                 JSONObject r=new JSONObject(raw);
                 String id=r.getString("id");
-                if (r.getInt("hour")<0 || r.getInt("hour")>23 || r.getInt("minute")<0 || r.getInt("minute")>59) return false;
                 Reminders.schedule(MainActivity.this,id,r);
                 return Reminders.store(MainActivity.this).edit().putString(id,raw).commit();
             } catch(JSONException e) { return false; }

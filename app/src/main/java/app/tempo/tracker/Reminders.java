@@ -33,12 +33,23 @@ public class Reminders extends BroadcastReceiver {
     }
     static void schedule(Context c, String id, JSONObject r) throws JSONException {
         Calendar now = Calendar.getInstance();
-        Calendar next = (Calendar)now.clone();
-        next.set(Calendar.HOUR_OF_DAY, r.getInt("hour"));
-        next.set(Calendar.MINUTE, r.getInt("minute"));
-        next.set(Calendar.SECOND, 0);
-        next.set(Calendar.MILLISECOND, 0);
-        if (!next.after(now)) next.add(Calendar.DATE, 1);
+        java.util.TreeSet<Integer> times = new java.util.TreeSet<>();
+        if (r.has("windows")) {
+            JSONArray windows = r.getJSONArray("windows");
+            for (int i=0; i<windows.length(); i++) {
+                JSONObject window = windows.getJSONObject(i);
+                int start = window.getInt("start"), end = window.getInt("end"), interval = window.getInt("interval");
+                if (start < 0 || end > 1439 || start >= end || interval < 1 || interval > 1440)
+                    throw new JSONException("Invalid reminder window");
+                for (int minute=start; minute<=end; minute+=interval) times.add(minute);
+            }
+        } else {
+            int hour = r.getInt("hour"), minute = r.getInt("minute");
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) throw new JSONException("Invalid time");
+            times.add(hour * 60 + minute);
+        }
+        if (times.isEmpty()) throw new JSONException("No reminder times");
+        Calendar next = ReminderClock.next(now, times);
         c.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), alarm(c,id));
     }
     static void remove(Context c, String id) {
@@ -59,6 +70,17 @@ public class Reminders extends BroadcastReceiver {
         try {
             JSONObject r = new JSONObject(raw);
             schedule(c,id,r);
+            if (r.has("windows")) {
+                Calendar local = Calendar.getInstance();
+                int minute = local.get(Calendar.HOUR_OF_DAY)*60 + local.get(Calendar.MINUTE);
+                JSONArray windows = r.getJSONArray("windows");
+                boolean inside = false;
+                for (int i=0; i<windows.length(); i++) {
+                    JSONObject window=windows.getJSONObject(i);
+                    inside |= minute >= window.getInt("start") && minute <= window.getInt("end");
+                }
+                if (!inside) return;
+            }
             if (!enabled(c) || (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) return;
             Intent open = new Intent(c, MainActivity.class).setAction("app.tempo.OPEN")
                 .setData(Uri.fromParts("tempo",r.getString("target"),null))
