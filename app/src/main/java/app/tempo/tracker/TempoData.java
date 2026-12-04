@@ -10,8 +10,16 @@ import org.json.*;
 final class TempoData extends SQLiteOpenHelper {
   JSONObject state;
 
-  /** Practice days for a habit to become automatic (Lally et al., 2010 average). */
-  static final int AUTOMATIC = 66;
+  /** Default practice days for a habit to become automatic (Lally et al., 2010 median). */
+  static final int DEFAULT_AUTOMATIC = 66;
+
+  /** Practice days before a habit can graduate; the person can change it on the Graduated page. */
+  static int AUTOMATIC = DEFAULT_AUTOMATIC;
+
+  void applyPrefs() {
+    if (state != null)
+      AUTOMATIC = Math.max(7, Math.min(365, state.optInt("graduateAt", DEFAULT_AUTOMATIC)));
+  }
 
   static JSONObject obj(Object... fields) {
     JSONObject o = new JSONObject();
@@ -61,6 +69,7 @@ final class TempoData extends SQLiteOpenHelper {
     } catch (JSONException e) {
       throw new IllegalStateException(e);
     }
+    applyPrefs();
   }
 
   public void onCreate(SQLiteDatabase d) {
@@ -148,6 +157,7 @@ final class TempoData extends SQLiteOpenHelper {
       if (r.moveToFirst()) state = new JSONObject(r.getString(0));
     } catch (JSONException ignored) {
     }
+    applyPrefs();
   }
 
   void save() {

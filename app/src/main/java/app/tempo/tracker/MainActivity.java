@@ -25,7 +25,9 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       planId,
       filter = "All";
   int tilePage, rewardCount;
-  String homeDay = today(), sparkled;
+  String homeDay = today(), sparkled, justLogged, programId, libraryFilter = "all";
+  String shownPage, shownDay, shownFilter, shownLibraryFilter;
+  int shownTab = -1;
   View reward;
   boolean ready, visible;
   final Handler handler = new Handler(Looper.getMainLooper());
@@ -34,9 +36,27 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   SensorManager sensors;
   Sensor gyro;
   static final int[] ICONS = {
-    R.drawable.ic_home, R.drawable.ic_calendar, R.drawable.ic_insights, R.drawable.ic_settings
+    R.drawable.ic_home, R.drawable.ic_library, R.drawable.ic_calendar, R.drawable.ic_insights,
+    R.drawable.ic_settings
   };
-  static final String[] PAGES = {"Today", "Calendar", "Insights", "Settings"};
+  static final String[] PAGES = {"Today", "Library", "Calendar", "Insights", "Settings"};
+
+  /** Which dock tab a page belongs to. */
+  static String tab(String page) {
+    switch (page) {
+      case "Program":
+      case "Plans":
+      case "Plan":
+        return "Library";
+      case "Graduated":
+        return "Settings";
+      case "Timers":
+      case "History":
+        return "Today";
+      default:
+        return page;
+    }
+  }
 
   @Override
   public void onCreate(Bundle b) {
@@ -54,6 +74,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       day = b.getString("day", today());
       tilePage = b.getInt("tile");
       planId = b.getString("plan");
+      programId = b.getString("program");
     }
     if (data.state != null) {
       start();
@@ -181,6 +202,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     b.putString("day", day);
     b.putInt("tile", tilePage);
     b.putString("plan", planId);
+    b.putString("program", programId);
   }
 
   @Override
@@ -229,7 +251,15 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       return;
     }
     if (!page.equals("Today")) {
-      go("Today");
+      JSONObject plan = planId == null ? null : data.find(planId);
+      String up =
+          page.equals("Program") || page.equals("Plans")
+              ? "Library"
+              : page.equals("Plan")
+                  ? plan != null && plan.has("program") ? "Program" : "Plans"
+                  : page.equals("Graduated") ? "Settings" : "Today";
+      if (up.equals("Program") && plan != null) programId = plan.optString("program");
+      go(up);
       return;
     }
     super.onBackPressed();
@@ -238,6 +268,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   void syncSound() {
     if (data.state == null) return;
     sound.setEffects(data.state.optBoolean("sound", true));
+    sound.setStyle(data.state.optString("musicStyle", "lofi"));
     sound.setMusic(data.state.optBoolean("music", true));
   }
 
@@ -252,7 +283,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       sums.merge(log.optString("id"), log.optInt("v"), Integer::sum);
     int open = 0;
     for (JSONObject it : data.items())
-      if (!it.optBoolean("graduated") && sums.getOrDefault(it.optString("id"), 0) < it.optInt("goal", 1))
+      if (!it.optBoolean("graduated") && !it.optBoolean("archived") && sums.getOrDefault(it.optString("id"), 0) < it.optInt("goal", 1))
         open++;
     return open == 0;
   }
@@ -274,22 +305,41 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     sensors.unregisterListener(this);
     LiveTimer.cancel(this);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    // Stay where you were when the same page refreshes (after logging, deleting or undo).
+    int keep =
+        scroller != null && page.equals(shownPage) && homeDay.equals(shownDay)
+            ? scroller.getScrollY()
+            : 0;
     layout();
-    if (!page.equals("Today")) {
+    if (keep > 0) {
+      ScrollView s = scroller;
+      s.post(() -> s.scrollTo(0, keep));
+    }
+    if (!page.equals("Today") && !page.equals("Program") && !page.equals("Plan")) {
       LinearLayout top = row(body);
       String heading =
           page.equals("Timers")
               ? "Timer studio"
               : page.equals("Plans")
-                  ? "My plans"
-                  : page.equals("Graduated")
-                      ? "Graduated"
-                      : page.equals("History") ? "Activity log" : page.equals("Plan") ? "" : page;
+                  ? "My routines"
+                  : page.equals("Library")
+                      ? "Habit library"
+                      : page.equals("Graduated")
+                          ? "Graduated"
+                          : page.equals("History") ? "Activity log" : page;
       TextView title = text(heading, 30, TEXT, true);
       title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
       title.setLetterSpacing(-.02f);
       flex(top, title);
-      if (!page.equals("Timers")) btn(top, "Timers", false, () -> go("Timers"));
+      if (page.equals("Graduated")) {
+      } else if (page.equals("Library")) btn(top, "My routines", false, () -> go("Plans"));
+      else if (!page.equals("Timers")) btn(top, "Timers", false, () -> go("Timers"));
+      space(body, 14);
+    } else if (!page.equals("Today")) {
+      // Detail pages get a back chip instead of a big title.
+      LinearLayout top = row(body);
+      Button back = action("‹  Back", false, this::onBackPressed);
+      top.addView(back, new LinearLayout.LayoutParams(-2, dp(42)));
       space(body, 14);
     }
     switch (page) {
@@ -308,6 +358,12 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       case "Plans":
         tools.plans();
         break;
+      case "Library":
+        tools.library();
+        break;
+      case "Program":
+        tools.program();
+        break;
       case "Plan":
         tools.plan();
         break;
@@ -321,13 +377,64 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
         new TodayScreen(this).attach();
     }
     dock();
+    transition();
+  }
+
+  boolean motion() {
+    return data.state.optBoolean("motion", true)
+        && android.provider.Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1) > 0;
+  }
+
+  /**
+   * Animates what changed since the last render: a new tab slides in from the side it lives on,
+   * a new day on Today slides in its direction, and the cards rise in one after another.
+   */
+  void transition() {
+    int tabIndex = Arrays.asList(PAGES).indexOf(tab(page));
+    boolean pageChanged = !page.equals(shownPage),
+        dayChanged = page.equals("Today") && !homeDay.equals(shownDay),
+        filterChanged = !filter.equals(shownFilter) || !libraryFilter.equals(shownLibraryFilter);
+    int dir =
+        pageChanged
+            ? tabIndex != shownTab && shownTab >= 0 ? Integer.signum(tabIndex - shownTab) : 1
+            : dayChanged && shownDay != null ? homeDay.compareTo(shownDay) > 0 ? 1 : -1 : 0;
+    boolean first = shownPage == null;
+    shownPage = page;
+    shownDay = homeDay;
+    shownFilter = filter;
+    shownLibraryFilter = libraryFilter;
+    shownTab = tabIndex;
+    if (!motion() || first || !(pageChanged || dayChanged || filterChanged)) return;
+    android.view.animation.DecelerateInterpolator ease =
+        new android.view.animation.DecelerateInterpolator(2f);
+    if (dir != 0) {
+      body.setTranslationX(dp(56) * dir);
+      body.setAlpha(0);
+      body.animate().translationX(0).alpha(1).setDuration(280).setInterpolator(ease).start();
+    }
+    int n = Math.min(body.getChildCount(), 14);
+    for (int i = 0; i < n; i++) {
+      View v = body.getChildAt(i);
+      if (v instanceof Space) continue;
+      v.setTranslationY(dp(18));
+      v.setAlpha(0);
+      v.animate()
+          .translationY(0)
+          .alpha(1)
+          .setStartDelay(30L * i)
+          .setDuration(320)
+          .setInterpolator(ease)
+          .start();
+    }
   }
 
   /** Charcoal dock: the current destination expands into a green pill. */
   void dock() {
+    String current = tab(page);
+    boolean grow = motion() && !current.equals(tab(shownPage == null ? current : shownPage));
     for (int i = 0; i < PAGES.length; i++) {
       String name = PAGES[i];
-      boolean active = page.equals(name);
+      boolean active = current.equals(name) && !(name.equals("Today") && !page.equals("Today"));
       if (active) {
         boolean home = name.equals("Today");
         LinearLayout pill = new LinearLayout(this);
@@ -351,7 +458,34 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
           if (home) tools.editActivity(null);
           else go(name);
         });
+        press(pill);
         nav.addView(pill, new LinearLayout.LayoutParams(-2, dp(54)));
+        if (grow) {
+          // The pill grows out of the icon that was tapped and the label fades in.
+          label.setAlpha(0);
+          pill.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+          int target = pill.getMeasuredWidth();
+          android.animation.ValueAnimator w = android.animation.ValueAnimator.ofInt(dp(54), target);
+          w.setDuration(340);
+          w.setInterpolator(new android.view.animation.OvershootInterpolator(1.1f));
+          w.addUpdateListener(
+              an -> {
+                ViewGroup.LayoutParams lp = pill.getLayoutParams();
+                lp.width = (int) an.getAnimatedValue();
+                pill.setLayoutParams(lp);
+              });
+          w.addListener(
+              new android.animation.AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(android.animation.Animator an) {
+                  ViewGroup.LayoutParams lp = pill.getLayoutParams();
+                  lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                  pill.setLayoutParams(lp);
+                }
+              });
+          w.start();
+          label.animate().alpha(1).setStartDelay(140).setDuration(200).start();
+        }
         continue;
       }
       ImageButton b = new ImageButton(this);
@@ -367,6 +501,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
             fx(Sound.Fx.TAP);
             go(name);
           });
+      press(b);
       if (android.os.Build.VERSION.SDK_INT >= 26) b.setTooltipText(name);
       nav.addView(b, new LinearLayout.LayoutParams(0, dp(54), 1));
     }
@@ -492,7 +627,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       return;
     }
     if (mode.equals("time")) {
-      timer.track(a);
+      timer.track(a, plan);
       return;
     }
     if (mode.equals("check")) {
@@ -524,7 +659,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     db.beginTransaction();
     try {
       saveEntry(a, n, when);
-      tools.advance(plan);
+      ActivityTools.advance(data, plan);
       data.save();
       db.setTransactionSuccessful();
     } finally {
@@ -535,12 +670,31 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   }
 
   void saveEntry(JSONObject a, int n, String when) {
+    justLogged = a.optString("id");
     data.insert(
         obj("id", a.optString("id"), "v", n, "day", when, "at", System.currentTimeMillis()));
     data.checkGoal(a, when);
   }
 
   void celebrate(JSONObject a) {
+    if (Library.sync(data) && page.equals("Today")) render();
+    JSONObject stage = Library.cheer(data);
+    if (stage != null) {
+      Library.Program p = Library.program(stage.optString("program"));
+      fx(Sound.Fx.FANFARE);
+      if (p != null) {
+        int st = Math.min(stage.optInt("stage"), p.stages.length - 1);
+        boolean last = stage.optBoolean("complete");
+        Rewards.show(
+            this,
+            last ? p.name + " complete!" : "Stage " + (st + 1) + " complete!",
+            last
+                ? p.days() + " days of showing up. This is who you are now."
+                : "Stage " + (st + 2) + " · " + p.stages[st + 1].name + " unlocks tomorrow.",
+            true);
+      }
+      return;
+    }
     boolean perfect = allDone(day);
     fx(perfect ? Sound.Fx.FANFARE : Sound.Fx.SUCCESS);
     if (a.optString("cat").equals("habit")) {

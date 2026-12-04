@@ -135,6 +135,8 @@ public final class LiveTimer extends BroadcastReceiver {
           data.insert(
               obj("id", item.optString("id"), "v", minutes, "day", t.optString("day"), "at", now));
           data.checkGoal(item, t.optString("day"));
+          if (minutes >= item.optInt("goal", 1))
+            ActivityTools.advance(data, t.optString("planId", null));
         }
         data.save();
         cancel(c);

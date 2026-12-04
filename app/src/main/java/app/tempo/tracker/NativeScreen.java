@@ -20,6 +20,7 @@ abstract class NativeScreen extends Activity {
       PINK = 0xffd63f9c,
       BLUE = 0xff3a78d0;
   FrameLayout stage;
+  ScrollView scroller;
   Sound sound;
 
   void fx(Sound.Fx f) {
@@ -168,6 +169,87 @@ abstract class NativeScreen extends Activity {
     return v;
   }
 
+  /** Small uppercase heading above a group. */
+  TextView caps(LinearLayout p, String s) {
+    TextView v = text(s.toUpperCase(Locale.getDefault()), 12, MUTED, true);
+    v.setLetterSpacing(.1f);
+    v.setPadding(dp(4), 0, 0, dp(8));
+    p.addView(v);
+    return v;
+  }
+
+  /** Rounded filter chip; dark when selected. */
+  TextView chip(LinearLayout line, String s, boolean selected) {
+    TextView chip = text(s, 14, selected ? 0xffffffff : TEXT, true);
+    chip.setGravity(Gravity.CENTER);
+    pad(chip, 16, 0);
+    chip.setMinHeight(dp(38));
+    chip.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(0x223f9a4e), surface(selected ? INK : CARD, 20), null));
+    chip.setContentDescription(s + (selected ? ", selected" : ""));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38));
+    lp.setMarginEnd(dp(8));
+    line.addView(chip, lp);
+    return chip;
+  }
+
+  /** Squishes a view slightly while it is pressed, then springs back. */
+  void press(View v) {
+    android.animation.StateListAnimator s = new android.animation.StateListAnimator();
+    android.animation.AnimatorSet down = new android.animation.AnimatorSet();
+    down.playTogether(
+        android.animation.ObjectAnimator.ofFloat(v, "scaleX", .965f),
+        android.animation.ObjectAnimator.ofFloat(v, "scaleY", .965f));
+    down.setDuration(90);
+    android.animation.AnimatorSet up = new android.animation.AnimatorSet();
+    up.playTogether(
+        android.animation.ObjectAnimator.ofFloat(v, "scaleX", 1f),
+        android.animation.ObjectAnimator.ofFloat(v, "scaleY", 1f));
+    up.setDuration(260);
+    up.setInterpolator(new android.view.animation.OvershootInterpolator(2.4f));
+    s.addState(new int[] {android.R.attr.state_pressed}, down);
+    s.addState(new int[] {}, up);
+    v.setStateListAnimator(s);
+  }
+
+  /** A dark bar above the dock with an Undo action; it hides itself after a few seconds. */
+  void undo(String message, Runnable action) {
+    LinearLayout bar = new LinearLayout(this);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setPadding(dp(20), dp(6), dp(8), dp(6));
+    bar.setBackground(surface(INK, 26));
+    bar.setElevation(dp(10));
+    TextView t = text(message, 15, 0xffffffff, false);
+    t.setSingleLine();
+    t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    flex(bar, t);
+    TextView u = text("Undo", 15, 0xffb5e48c, true);
+    u.setGravity(Gravity.CENTER);
+    pad(u, 16, 0);
+    u.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, surface(0xffffffff, 20)));
+    bar.addView(u, new LinearLayout.LayoutParams(-2, dp(44)));
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    lp.setMargins(dp(18), 0, dp(18), dp(84));
+    FrameLayout host = stage;
+    host.addView(bar, lp);
+    bar.setTranslationY(dp(30));
+    bar.setAlpha(0);
+    bar.animate().translationY(0).alpha(1).setDuration(240)
+        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    Runnable hide =
+        () ->
+            bar.animate().alpha(0).translationY(dp(20)).setDuration(200)
+                .withEndAction(() -> host.removeView(bar)).start();
+    bar.postDelayed(hide, 5000);
+    u.setOnClickListener(
+        v -> {
+          bar.removeCallbacks(hide);
+          host.removeView(bar);
+          action.run();
+        });
+  }
+
   LinearLayout card(LinearLayout p) {
     LinearLayout c = column();
     pad(c, 16, 14);
@@ -290,8 +372,13 @@ abstract class NativeScreen extends Activity {
       host.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
       scrim.setAlpha(0);
       scrim.animate().alpha(1).setDuration(160).start();
-      panel.setTranslationY(dp(120));
-      panel.animate().translationY(0).setDuration(220).start();
+      panel.setTranslationY(dp(260));
+      panel
+          .animate()
+          .translationY(0)
+          .setDuration(300)
+          .setInterpolator(new android.view.animation.OvershootInterpolator(.7f))
+          .start();
       return this;
     }
 
@@ -302,8 +389,24 @@ abstract class NativeScreen extends Activity {
         ((android.view.inputmethod.InputMethodManager)
                 getSystemService(INPUT_METHOD_SERVICE))
             .hideSoftInputFromWindow(focus.getWindowToken(), 0);
-      if (scrim.getParent() instanceof ViewGroup) ((ViewGroup) scrim.getParent()).removeView(scrim);
+      if (!(scrim.getParent() instanceof ViewGroup) || closing) return;
+      closing = true;
+      scrim.setClickable(false);
+      scrim.animate().alpha(0).setDuration(180).start();
+      panel
+          .animate()
+          .translationY(panel.getHeight() > 0 ? panel.getHeight() : dp(200))
+          .setDuration(200)
+          .setInterpolator(new android.view.animation.AccelerateInterpolator())
+          .withEndAction(
+              () -> {
+                if (scrim.getParent() instanceof ViewGroup)
+                  ((ViewGroup) scrim.getParent()).removeView(scrim);
+              })
+          .start();
     }
+
+    boolean closing;
   }
 
   Sheet sheet;
@@ -412,6 +515,7 @@ abstract class NativeScreen extends Activity {
     pad(body, 20, 14);
     body.setPadding(dp(20), dp(14), dp(20), dp(110));
     ScrollView scroll = new ScrollView(this);
+    scroller = scroll;
     scroll.setFillViewport(true);
     scroll.setClipToPadding(false);
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, -1));

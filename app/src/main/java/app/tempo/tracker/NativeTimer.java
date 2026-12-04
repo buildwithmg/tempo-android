@@ -40,7 +40,7 @@ final class NativeTimer {
     JSONObject p = all == null ? null : all.optJSONObject(item.optString("id"));
     int work =
         focus ? 1500 : item.optString("mode").equals("reps") ? 45 : item.optInt("goal", 60);
-    int[] d = {work, focus ? 1 : 3, focus ? 300 : 30};
+    int[] d = {work, focus ? 1 : item.optInt("sets", 3), focus ? 300 : item.optInt("rest", 30)};
     if (p == null) return d;
     return new int[] {p.optInt("work", d[0]), p.optInt("sets", d[1]), p.optInt("rest", d[2])};
   }
@@ -84,12 +84,15 @@ final class NativeTimer {
   }
 
   /** Count-up time tracking with no countdown pressure. */
-  void track(JSONObject item) {
+  void track(JSONObject item, String plan) {
+    JSONObject run = a.data.state.optJSONObject("planRun");
     put(
         a.data.state,
         "timer",
         obj(
-            "id", item.optString("id"), "day", a.page.equals("Timers") ? today() : a.day,
+            "id", item.optString("id"),
+            "day", plan != null && run != null ? run.optString("day") : a.page.equals("Timers") ? today() : a.day,
+            "planId", plan,
             "phase", "track", "start", System.currentTimeMillis(), "away", 0));
     a.data.save();
     a.closeSheet();
@@ -126,7 +129,10 @@ final class NativeTimer {
     JSONObject item = a.data.find(t.optString("id"));
     int minutes = LiveTimer.minutes(LiveTimer.tracked(t, System.currentTimeMillis()));
     a.data.state.remove("timer");
-    if (minutes > 0) a.saveEntry(item, minutes, t.optString("day"));
+    if (minutes > 0) {
+      a.saveEntry(item, minutes, t.optString("day"));
+      if (minutes >= item.optInt("goal", 1)) ActivityTools.advance(a.data, t.optString("planId", null));
+    }
     a.data.save();
     a.render();
     if (minutes > 0) a.celebrate(item);
@@ -261,7 +267,18 @@ final class NativeTimer {
             true);
     subtitle.setLetterSpacing(.12f);
     titles.addView(subtitle);
-    TextView name = a.text(rest ? "Breathe & rest" : item.optString("name"), 34, MainActivity.TEXT, true);
+    JSONArray moves = item.optJSONArray("moves");
+    String move =
+        moves == null || moves.length() == 0
+            ? null
+            : moves.optString((Math.min(total, rest ? set + 1 : set) - 1 + moves.length()) % moves.length());
+    if (move != null && rest) subtitle.setText(subtitle.getText() + " · " + move.toUpperCase(Locale.getDefault()));
+    TextView name =
+        a.text(
+            rest ? "Breathe & rest" : move != null && !tracking ? move : item.optString("name"),
+            34,
+            MainActivity.TEXT,
+            true);
     name.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
     name.setLetterSpacing(-.02f);
     name.setSingleLine();
@@ -634,7 +651,7 @@ final class NativeTimer {
     try {
       if (n > 0 || "reps".equals(item.optString("mode"))) a.saveEntry(item, n, t.optString("day"));
       if (last) {
-        a.tools.advance(t.isNull("planId") ? null : t.optString("planId"));
+        ActivityTools.advance(a.data, t.isNull("planId") ? null : t.optString("planId"));
         a.data.state.remove("timer");
       } else if (t.optInt("rest") > 0) {
         put(t, "phase", "rest");

@@ -21,13 +21,15 @@ final class Sound {
 
   private static final int RATE = 22050;
   private static final String VERSION = "v1";
+  // v1 effects and the playful track are unchanged; lofi.wav is generated alongside them.
   private final Context context;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final Random random = new Random();
   private final int[] ids = new int[Fx.values().length];
   private SoundPool pool;
   private MediaPlayer player;
-  private File musicFile;
+  private File musicFile, dir;
+  private String style = "lofi";
   private boolean ready, effects = true, music = true, visible;
 
   Sound(Context c) {
@@ -43,6 +45,25 @@ final class Sound {
 
   void setEffects(boolean on) {
     effects = on;
+  }
+
+  /** "lofi" (calm, default) or "playful". */
+  void setStyle(String next) {
+    if (next == null || next.equals(style)) return;
+    style = next;
+    main.post(
+        () -> {
+          if (player != null) player.release();
+          player = null;
+          musicFile = track();
+          sync();
+        });
+  }
+
+  private File track() {
+    if (dir == null) return null;
+    File f = new File(dir, style.equals("playful") ? "music.wav" : "lofi.wav");
+    return f.isFile() ? f : null;
   }
 
   void setMusic(boolean on) {
@@ -97,7 +118,8 @@ final class Sound {
                       .build());
               player.setDataSource(musicFile.getPath());
               player.setLooping(true);
-              player.setVolume(.32f, .32f);
+              float v = style.equals("playful") ? .32f : .45f;
+              player.setVolume(v, v);
               player.prepare();
             }
             if (!player.isPlaying()) player.start();
@@ -111,26 +133,40 @@ final class Sound {
   // ---------------------------------------------------------------- synthesis
 
   private void prepare() {
-    File dir = new File(context.getCacheDir(), "sound-" + VERSION);
-    if (!dir.isDirectory() && !dir.mkdirs()) return;
+    File folder = new File(context.getCacheDir(), "sound-" + VERSION);
+    if (!folder.isDirectory() && !folder.mkdirs()) return;
     try {
       for (Fx fx : Fx.values()) {
-        File f = new File(dir, fx.name().toLowerCase() + ".wav");
+        File f = new File(folder, fx.name().toLowerCase() + ".wav");
         if (!f.isFile()) write(f, effect(fx));
       }
-      File m = new File(dir, "music.wav");
-      if (!m.isFile()) write(m, music());
       main.post(
           () -> {
             if (pool == null) return;
             for (Fx fx : Fx.values())
               ids[fx.ordinal()] =
-                  pool.load(new File(dir, fx.name().toLowerCase() + ".wav").getPath(), 1);
+                  pool.load(new File(folder, fx.name().toLowerCase() + ".wav").getPath(), 1);
             ready = true;
-            musicFile = m;
-            sync();
           });
+      // The calm track first, since it is the default.
+      File lofi = new File(folder, "lofi.wav"), playful = new File(folder, "music.wav");
+      if (!lofi.isFile()) write(lofi, lofi());
+      main.post(this::ready);
+      if (!playful.isFile()) write(playful, music());
+      main.post(this::ready);
+      dir = folder;
     } catch (IOException ignored) {
+    }
+  }
+
+  private void ready() {
+    if (dir == null) dir = new File(context.getCacheDir(), "sound-" + VERSION);
+    File want = track();
+    if (want != null && !want.equals(musicFile)) {
+      if (player != null) player.release();
+      player = null;
+      musicFile = want;
+      sync();
     }
   }
 
@@ -317,6 +353,195 @@ final class Sound {
       if (bar % 4 == 3) note(b, t0 + 3 * beat, midi(ch[2] + 24), .3, .06f, 2, true);
     }
     return b;
+  }
+
+  // ---------------------------------------------------------------- calm lo-fi
+
+  private static final double LOOP_BEATS = 64, LOFI_BEAT = 60.0 / 72;
+
+  /** Tape wobble shared by every pitched sound; a whole number of cycles per loop. */
+  private static double wow(double time) {
+    double loop = LOOP_BEATS * LOFI_BEAT;
+    return 1 + .0028 * Math.sin(2 * Math.PI * 30 / loop * time)
+        + .0012 * Math.sin(2 * Math.PI * 97 / loop * time);
+  }
+
+  /** Electric-piano voice (two-operator FM) with a soft attack, long decay and release. */
+  private static void keys(float[] b, double start, int note, double hold, float amp) {
+    float f = midi(note);
+    int s0 = (int) (start * RATE), n = (int) ((hold + .9) * RATE);
+    double phase = 0, mod = 0;
+    for (int i = 0; i < n; i++) {
+      double t = i / (double) RATE;
+      double w = wow(start + t);
+      phase += 2 * Math.PI * f * w / RATE;
+      mod += 2 * Math.PI * f * w / RATE;
+      double index = .9 * Math.exp(-t / .3) + .18;
+      double v = Math.sin(phase + index * Math.sin(mod))
+          + .08 * Math.sin(7 * mod) * Math.exp(-t / .04);
+      double env = Math.min(1, t / .008) * Math.exp(-t / 2.2);
+      if (t > hold) env *= Math.exp(-(t - hold) / .16);
+      double trem = 1 + .07 * Math.sin(2 * Math.PI * 3.2 * t);
+      b[(s0 + i) % b.length] += (float) (v * env * trem * amp);
+    }
+  }
+
+  /** Round sub bass. */
+  private static void bass(float[] b, double start, int note, double hold, float amp) {
+    float f = midi(note);
+    int s0 = (int) (start * RATE), n = (int) ((hold + .25) * RATE);
+    double phase = 0;
+    for (int i = 0; i < n; i++) {
+      double t = i / (double) RATE;
+      phase += 2 * Math.PI * f * wow(start + t) / RATE;
+      double v = Math.tanh(1.6 * Math.sin(phase)) * .8 + .2 * Math.sin(2 * phase);
+      double env = Math.min(1, t / .02) * Math.exp(-t / 1.4);
+      if (t > hold) env *= Math.exp(-(t - hold) / .06);
+      b[(s0 + i) % b.length] += (float) (v * env * amp);
+    }
+  }
+
+  /** Soft kalimba-like pluck for the melody. */
+  private static void kalimba(float[] b, double start, int note, double decay, float amp) {
+    float f = midi(note);
+    int s0 = (int) (start * RATE), n = (int) (decay * 5 * RATE);
+    double phase = 0;
+    for (int i = 0; i < n; i++) {
+      double t = i / (double) RATE;
+      phase += 2 * Math.PI * f * wow(start + t) / RATE;
+      double v = Math.sin(phase) + .25 * Math.sin(2 * phase) * Math.exp(-t / .15)
+          + .12 * Math.sin(5.9 * phase) * Math.exp(-t / .03);
+      double env = Math.min(1, t / .003) * Math.exp(-t / decay);
+      b[(s0 + i) % b.length] += (float) (v * env * amp);
+    }
+  }
+
+  private static void kick(float[] b, double start, float amp) {
+    int s0 = (int) (start * RATE), n = (int) (.45 * RATE);
+    double phase = 0;
+    for (int i = 0; i < n; i++) {
+      double t = i / (double) RATE;
+      double f = 48 + 70 * Math.exp(-t / .04);
+      phase += 2 * Math.PI * f / RATE;
+      double env = Math.min(1, t / .002) * Math.exp(-t / .16);
+      b[(s0 + i) % b.length] += (float) (Math.sin(phase) * env * amp);
+    }
+  }
+
+  /** Dusty snare: filtered noise with a short tone and a little room tail. */
+  private static void snare(float[] b, double start, float amp, long seed) {
+    Random r = new Random(seed);
+    int s0 = (int) (start * RATE), n = (int) (.4 * RATE);
+    double lp = 0, phase = 0;
+    for (int i = 0; i < n; i++) {
+      double t = i / (double) RATE;
+      lp += (r.nextDouble() * 2 - 1 - lp) * .32;
+      phase += 2 * Math.PI * 185 / RATE;
+      double v = lp * (Math.exp(-t / .09) + .25 * Math.exp(-t / .3))
+          + .5 * Math.sin(phase) * Math.exp(-t / .035);
+      b[(s0 + i) % b.length] += (float) (v * Math.min(1, t / .002) * amp);
+    }
+  }
+
+  private static void hat(float[] b, double start, float amp, long seed) {
+    Random r = new Random(seed);
+    int s0 = (int) (start * RATE), n = (int) (.06 * RATE);
+    double prev = 0;
+    for (int i = 0; i < n; i++) {
+      double t = i / (double) RATE, white = r.nextDouble() * 2 - 1;
+      double hp = white - prev;
+      prev = white;
+      b[(s0 + i) % b.length] += (float) (hp * Math.exp(-t / .014) * amp);
+    }
+  }
+
+  /**
+   * A calm, original lo-fi loop at 72 BPM for focus: swung dusty drums, warm electric-piano
+   * chords, round bass, a sparse kalimba melody, soft rain and vinyl crackle, all low-passed
+   * like an old tape. 16 bars, about 53 seconds, and it loops seamlessly.
+   */
+  private static float[] lofi() {
+    double beat = LOFI_BEAT;
+    float[] music = buffer(beat * LOOP_BEATS);
+    int[] roots = {41, 40, 38, 36, 41, 40, 45, 43};
+    int[][] chords = {
+      {57, 60, 64, 67}, {55, 59, 62, 66}, {53, 57, 60, 64}, {52, 55, 59, 62},
+      {57, 60, 64, 67}, {55, 59, 62, 66}, {60, 64, 67, 71}, {53, 57, 59, 64}
+    };
+    double swing = .16; // offbeat eighths land late, for that lazy feel
+    for (int bar = 0; bar < 16; bar++) {
+      double t0 = bar * 4 * beat;
+      int c = bar % 8;
+      // chords: a gently strummed hit on 1 held for most of the bar, and a soft push before 4
+      for (int k = 0; k < 4; k++) {
+        keys(music, t0 + k * .014, chords[c][k], beat * 2.6, .12f);
+        keys(music, t0 + (2.5 + swing) * beat + k * .01, chords[c][k], beat * 1.1, .06f);
+      }
+      // bass on 1 and on the swung "and" of 2, with a fifth now and then
+      bass(music, t0, roots[c], beat * 1.4, .26f);
+      int second = bar % 4 == 3 ? roots[c] + 7 : roots[c];
+      bass(music, t0 + (1.5 + swing) * beat, second, beat * 1.1, .2f);
+      // drums: kick on 1 and the "and" of 3, snare on 2 and 4, swung hats
+      kick(music, t0, .4f);
+      if (bar % 4 != 3) kick(music, t0 + (2.5 + swing) * beat, .3f);
+      else kick(music, t0 + 2 * beat, .28f);
+      snare(music, t0 + beat, .16f, bar * 17 + 1);
+      snare(music, t0 + 3 * beat, .17f, bar * 17 + 3);
+      for (int e = 0; e < 8; e++) {
+        double at = t0 + (e / 2 + (e % 2 == 1 ? .5 + swing : 0)) * beat;
+        float v = e % 2 == 0 ? .07f : .045f;
+        if (bar == 15 && e >= 6) v *= .5f;
+        hat(music, at, v * (.85f + .3f * ((bar * 7 + e * 13) % 10) / 10f), bar * 101 + e);
+      }
+    }
+    // melody {bar, beat, note, length in beats}; the second half answers the first
+    double[][] tune = {
+      {0, .66, 76, 1}, {0, 1.5, 79, 1}, {0, 2.66, 81, 2}, {1, 0, 79, 2.5}, {1, 2.66, 76, 1.5},
+      {2, .66, 74, 1}, {2, 1.5, 76, 1}, {2, 2.5, 72, 1.5}, {3, 0, 71, 1}, {3, 1.5, 67, 3},
+      {4, 0, 81, 1}, {4, .66, 79, 1}, {4, 1.5, 76, 1.5}, {4, 3, 74, 1}, {5, .5, 76, 3}, {5, 3, 79, 1},
+      {6, 0, 84, 1}, {6, 1, 83, 1}, {6, 1.66, 81, 1}, {6, 2.66, 76, 1.5}, {7, 0, 74, 2.5},
+      {7, 2.66, 71, 1}, {7, 3.33, 74, 1},
+      {8, 2, 79, 3}, {9, 2.5, 81, 3},
+      {10, .66, 74, 1}, {10, 1.5, 76, 1}, {10, 2.5, 79, 1.5}, {11, 0, 74, 1}, {11, 1.5, 71, 3},
+      {12, 0, 76, 1}, {12, .66, 79, 1}, {12, 1.5, 81, 1.5}, {12, 3, 84, 1}, {13, .5, 83, 3},
+      {14, 0, 81, 1}, {14, 1, 79, 1}, {14, 1.66, 76, 1.5}, {14, 2.66, 74, 1}, {15, 0, 72, 4}
+    };
+    for (double[] n : tune) {
+      double at = (n[0] * 4 + n[1]) * beat;
+      kalimba(music, at, (int) n[2], .25 + .2 * n[3], .13f);
+      kalimba(music, at + beat * .75, (int) n[2] + 12, .2, .018f); // faint echo
+    }
+    // old-tape tone: low-pass the music twice around the loop so the seam stays smooth
+    double a = 1 - Math.exp(-2 * Math.PI * 3400 / RATE), y = 0;
+    for (int pass = 0; pass < 2; pass++)
+      for (int i = 0; i < music.length; i++) {
+        y += (music[i] - y) * a;
+        if (pass == 1) music[i] = (float) y;
+      }
+    // soft rain and vinyl crackle on top
+    Random r = new Random(42);
+    double rain = 0, rain2 = 0;
+    for (int pass = 0; pass < 2; pass++)
+      for (int i = 0; i < music.length; i++) {
+        rain += (r.nextDouble() * 2 - 1 - rain) * .09;
+        rain2 += (rain - rain2) * .35;
+        if (pass == 1) music[i] += (float) (rain2 * .05);
+      }
+    for (int i = 0; i < music.length; i++) {
+      if (r.nextDouble() < .00035) {
+        float pop = (float) ((r.nextDouble() * 2 - 1) * .05);
+        for (int k = 0; k < 6; k++) music[(i + k) % music.length] += pop * (float) Math.exp(-k / 1.5);
+      }
+      if (r.nextDouble() < .00008) { // a single raindrop
+        float drop = (float) (.025 + r.nextDouble() * .02);
+        double ph = 0, f = 1800 + r.nextDouble() * 1800;
+        for (int k = 0; k < 400; k++) {
+          ph += 2 * Math.PI * f * (1 - k / 1200.0) / RATE;
+          music[(i + k) % music.length] += (float) (Math.sin(ph) * Math.exp(-k / 90.0) * drop);
+        }
+      }
+    }
+    return music;
   }
 
   private static void write(File file, float[] samples) throws IOException {

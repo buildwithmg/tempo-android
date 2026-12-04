@@ -39,19 +39,27 @@ final class TodayScreen {
 
   void attach() {
     a.day = day;
+    Library.sync(a.data);
     for (JSONObject log : a.data.logs(day, offset(day, 1), null)) {
       String id = log.optString("id");
       totals.put(id, totals.getOrDefault(id, 0) + log.optInt("v"));
     }
     for (JSONObject item : a.data.items()) {
-      if (item.optBoolean("graduated")) continue;
+      // Program steps live inside their routine card instead of as separate rows.
+      if (item.optBoolean("graduated") || item.optBoolean("archived") || item.has("program"))
+        continue;
       active++;
       if (done(item)) complete++;
       if (a.filter.equals("All") || a.filter.equals(item.optString("cat"))) activities.add(item);
     }
-    for (JSONObject plan : a.data.plans())
-      if (plan.optBoolean("daily") && (a.filter.equals("All") || a.filter.equals("routine")))
-        activities.add(0, plan);
+    for (JSONObject plan : a.data.plans()) {
+      if (!plan.optBoolean("daily")) continue;
+      if (plan.has("program")) {
+        active++;
+        if (done(plan)) complete++;
+      }
+      if (a.filter.equals("All") || a.filter.equals("routine")) activities.add(0, plan);
+    }
     // Open goals first, finished ones sink to the bottom like a checked list.
     Collections.sort(activities, (x, y) -> Boolean.compare(done(x), done(y)));
     LinearLayout page = a.body;
@@ -78,7 +86,7 @@ final class TodayScreen {
           a.label(
               page,
               a.filter.equals("routine")
-                  ? "No daily routines yet. Open My plans to build one or unlock a workout."
+                  ? "No daily routines yet. Start a program from the Habit library or build your own."
                   : a.filter.equals("All")
                       ? "Nothing planned yet. Tap “New habit” to add your first one."
                       : "No " + category(a.filter).toLowerCase(Locale.getDefault()) + " activities yet.",
@@ -86,11 +94,19 @@ final class TodayScreen {
               MUTED);
       none.setGravity(Gravity.CENTER);
       none.setPadding(0, a.dp(18), 0, a.dp(18));
-      if (a.filter.equals("routine")) a.btn(page, "Open workout library", false, () -> a.go("Plans"));
+      if (a.filter.equals("routine") || a.filter.equals("All"))
+        a.btn(page, "Browse the habit library", false, () -> a.go("Library"));
     }
     for (JSONObject item : activities)
       if (item.has("steps")) routine(page, item);
       else row(page, item);
+    if (!activities.isEmpty()) {
+      TextView hint = a.text("Hold a card for options · swipe left to delete", 12, 0xffa3a89c, false);
+      hint.setGravity(Gravity.CENTER);
+      hint.setPadding(0, a.dp(4), 0, 0);
+      page.addView(hint, -1, -2);
+    }
+    a.justLogged = null;
   }
 
   boolean done(JSONObject item) {
@@ -210,7 +226,7 @@ final class TodayScreen {
   void buddy(LinearLayout page) {
     boolean motion = motion();
     boolean allDone = active > 0 && complete == active;
-    Library.Routine unlocked = day.equals(today) ? Library.fresh(a.data, false) : null;
+    JSONObject unlocked = day.equals(today) ? Library.news(a.data) : null;
     Mascot.Mood mood =
         unlocked != null
             ? Mascot.Mood.PROUD
@@ -232,13 +248,17 @@ final class TodayScreen {
     bubble.setBackground(new Bubble(a.dp(22), tail, CARD));
     bubble.setMaxLines(4);
     bubble.setEllipsize(TextUtils.TruncateAt.END);
-    if (unlocked != null && !unlocked.id.equals(a.sparkled)) {
-      a.sparkled = unlocked.id;
+    String spark = unlocked == null ? null : unlocked.optString("id") + unlocked.optInt("stage");
+    if (spark != null && !spark.equals(a.sparkled)) {
+      a.sparkled = spark;
       scene.postDelayed(() -> a.fx(Sound.Fx.SPARKLE), 350);
     }
     bubble.setOnClickListener(v -> {
       a.fx(Sound.Fx.POP);
-      if (unlocked != null) a.go("Plans");
+      if (unlocked != null) {
+        a.programId = unlocked.optString("program");
+        a.go("Program");
+      }
       else momentum();
     });
     FrameLayout.LayoutParams lp =
@@ -293,15 +313,15 @@ final class TodayScreen {
   }
 
   /** What the buddy says: first line fits the moment, the rest rotate on each tap. */
-  List<String> pep(Library.Routine unlocked, boolean allDone) {
+  List<String> pep(JSONObject unlocked, boolean allDone) {
     List<String> out = new ArrayList<>();
     String dayName = format(day, "EEEE");
     JSONObject next = null;
     int streak = 0;
     String streakName = "";
     for (JSONObject item : a.data.items()) {
-      if (item.optBoolean("graduated")) continue;
-      if (next == null && !done(item)) next = item;
+      if (item.optBoolean("graduated") || item.optBoolean("archived")) continue;
+      if (next == null && !done(item) && !item.has("program")) next = item;
       Map<String, Integer> history = new HashMap<>();
       for (String d : Library.goalDays(a.data, item)) history.put(d, 1);
       int run = new Progress(history, 1, today).current;
@@ -313,8 +333,10 @@ final class TodayScreen {
     int left = active - complete;
     int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
     if (unlocked != null) {
-      out.add("New workout unlocked: " + unlocked.name + "! Tap here to see it.");
-      out.add("You earned this one. Ready to level up?");
+      Library.Program p = Library.program(unlocked.optString("program"));
+      int st = Math.min(unlocked.optInt("stage"), p.stages.length - 1);
+      out.add("Level up! " + p.name + " stage " + (st + 1) + ": " + p.stages[st].name + ". Tap to see it.");
+      out.add("You earned this one. " + p.stages[st].tip);
     } else if (future) {
       out.add(dayName + " is coming up. Plan your first tiny step.");
       out.add("Decide now when and where you'll start. Future you will thank you!");
@@ -333,6 +355,7 @@ final class TodayScreen {
       out.add("Rest up. Tomorrow we go again!");
     } else {
       if (complete > 0) out.add(complete + " down, " + left + " to go. Keep it rolling!");
+      else if (hour < 5) out.add("Still up? One tiny win, then off to bed!");
       else if (hour < 12) out.add("Good morning! Let's grab an easy win first.");
       else if (hour >= 19) out.add("There's still time today. Just one small win?");
       else out.add("Hey! Ready for a quick win? I believe in you!");
@@ -365,23 +388,12 @@ final class TodayScreen {
     scroller.addView(line);
     page.addView(scroller, -1, -2);
     for (String[] f : FILTERS) {
-      boolean selected = f[0].equals(a.filter);
-      TextView chip = a.text(f[1], 14, selected ? 0xffffffff : TEXT, true);
-      chip.setGravity(Gravity.CENTER);
-      a.pad(chip, 16, 0);
-      chip.setMinHeight(a.dp(38));
-      chip.setBackground(
-          new RippleDrawable(
-              ColorStateList.valueOf(0x223f9a4e), a.surface(selected ? INK : CARD, 20), null));
+      TextView chip = a.chip(line, f[1], f[0].equals(a.filter));
       chip.setOnClickListener(
           v -> {
             a.fx(Sound.Fx.TAP);
             filter(f[0]);
           });
-      chip.setContentDescription(f[1] + (selected ? ", selected" : " filter"));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, a.dp(38));
-      lp.setMarginEnd(a.dp(8));
-      line.addView(chip, lp);
     }
   }
 
@@ -394,12 +406,15 @@ final class TodayScreen {
       String status,
       int tone,
       int days,
+      int max,
+      String growthText,
       String big,
       String small) {
     LinearLayout card = new LinearLayout(a);
     card.setGravity(Gravity.CENTER_VERTICAL);
     card.setPadding(a.dp(14), a.dp(14), a.dp(6), a.dp(14));
     card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), a.glass(20), null));
+    a.press(card);
     if (future) card.setAlpha(.7f);
     ImageView glyph = new ImageView(a);
     glyph.setImageResource(icon);
@@ -422,13 +437,12 @@ final class TodayScreen {
     growth.setGravity(Gravity.CENTER_VERTICAL);
     growth.setPadding(0, a.dp(8), 0, 0);
     copy.addView(growth);
-    View bar = a.meter(growth, days, AUTOMATIC, days >= AUTOMATIC ? GREEN : 0xff7cbf6a);
+    View bar = a.meter(growth, days, max, days >= max ? GREEN : 0xff7cbf6a);
     bar.setLayoutParams(new LinearLayout.LayoutParams(0, a.dp(5), 1));
-    TextView left = a.text(Math.min(days, AUTOMATIC) + "/" + AUTOMATIC + " days", 11, MUTED, false);
+    TextView left = a.text(growthText, 11, MUTED, false);
     left.setPadding(a.dp(8), 0, 0, 0);
     growth.addView(left);
-    growth.setContentDescription(
-        days + " of " + AUTOMATIC + " practice days toward making this automatic");
+    growth.setContentDescription(growthText);
     View divider = new View(a);
     divider.setBackgroundColor(0x1a1e211c);
     LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(a.dp(1), a.dp(44));
@@ -447,7 +461,7 @@ final class TodayScreen {
     metric.setBackground(
         new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), null, a.surface(0xffffffff, 16)));
     card.addView(metric, a.dp(68), a.dp(56));
-    page.addView(card, -1, -2);
+    page.addView(new SwipeRow(a, card, 20), -1, -2);
     a.space(page, 10);
     return card;
   }
@@ -484,7 +498,9 @@ final class TodayScreen {
       tone = MUTED;
     }
     LinearLayout card =
-        shell(page, a.iconFor(cat), name, finished, status, tone, p.days, "" + goal, unit);
+        shell(page, a.iconFor(cat), name, finished, status, tone, p.days, AUTOMATIC,
+            Math.min(p.days, AUTOMATIC) + "/" + AUTOMATIC + " days", "" + goal, unit);
+    hook(card, item, id.equals(a.justLogged));
     View metric = card.getChildAt(card.getChildCount() - 1);
     metric.setContentDescription(name + " details");
     metric.setOnClickListener(
@@ -502,11 +518,28 @@ final class TodayScreen {
           }
           else a.quick(item, null);
         });
+  }
+
+  /** Long press opens the options sheet; swiping the card away deletes it. */
+  void hook(LinearLayout card, JSONObject target, boolean pop) {
     card.setOnLongClickListener(
         v -> {
-          a.tools.editActivity(item);
+          v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+          a.fx(Sound.Fx.POP);
+          a.tools.actions(target, day, future);
           return true;
         });
+    ((SwipeRow) card.getParent()).onDelete = () -> a.tools.delete(target);
+    if (pop && motion()) {
+      card.setScaleX(.92f);
+      card.setScaleY(.92f);
+      card.animate()
+          .scaleX(1)
+          .scaleY(1)
+          .setDuration(420)
+          .setInterpolator(new android.view.animation.OvershootInterpolator(3f))
+          .start();
+    }
   }
 
   /** A grouped daily routine (plan) shown as one habit. */
@@ -524,6 +557,9 @@ final class TodayScreen {
       else together.retainAll(d);
     }
     int days = together == null ? 0 : together.size();
+    Library.Program prog = Library.program(plan.optString("program"));
+    int[] overall = prog == null ? null : Library.overall(a.data, plan, prog);
+    int stage = prog == null ? 0 : Math.min(plan.optInt("stage"), prog.stages.length - 1);
     String status;
     int tone;
     if (future) {
@@ -535,13 +571,34 @@ final class TodayScreen {
     } else if (s[0] > 0) {
       status = "◐ " + s[0] + " of " + s[1] + " exercises";
       tone = BLUE;
+    } else if (prog != null) {
+      status = "▶ Stage " + (stage + 1) + " · " + prog.stages[stage].name;
+      tone = GREEN;
     } else {
-      status = "▶ Routine · " + s[1] + " exercises";
+      status = "▶ Routine · " + s[1] + " steps";
       tone = GREEN;
     }
+    if (finished && prog != null && plan.has("pending")) status = "★ Stage done · next unlocks tomorrow";
+    boolean popped = false;
+    JSONArray stepIds = plan.optJSONArray("steps");
+    for (int i = 0; i < stepIds.length(); i++)
+      if (stepIds.optString(i).equals(a.justLogged)) popped = true;
     LinearLayout card =
-        shell(page, R.drawable.ic_fitness, plan.optString("name"), finished, status, tone, days,
-            "" + s[1], "moves");
+        prog != null
+            ? shell(page, a.iconFor(prog.itemCat()), plan.optString("name"), finished, status, tone,
+                overall[0], overall[1], "Day " + overall[0] + "/" + overall[1], s[0] + "/" + s[1], "steps")
+            : shell(page, R.drawable.ic_fitness, plan.optString("name"), finished, status, tone, days,
+                AUTOMATIC, Math.min(days, AUTOMATIC) + "/" + AUTOMATIC + " days", "" + s[1], "steps");
+    if (prog != null) {
+      ImageView glyph = (ImageView) card.getChildAt(0);
+      TextView emoji = a.text(prog.emoji, 18, TEXT, false);
+      emoji.setGravity(Gravity.CENTER);
+      emoji.setBackground(a.surface(blend(prog.color, 0xffffffff, .75f), 12));
+      card.removeView(glyph);
+      card.addView(emoji, 0, new LinearLayout.LayoutParams(a.dp(34), a.dp(34)));
+      ((LinearLayout.LayoutParams) card.getChildAt(1).getLayoutParams()).width = a.dp(10);
+    }
+    hook(card, plan, popped);
     Runnable open =
         () -> {
           a.planId = plan.optString("id");
@@ -556,11 +613,6 @@ final class TodayScreen {
             a.say("You can start this on " + format(day, "EEEE"));
           }
           else a.tools.startPlan(plan, day);
-        });
-    card.setOnLongClickListener(
-        v -> {
-          open.run();
-          return true;
         });
   }
 
@@ -593,10 +645,10 @@ final class TodayScreen {
     Map<String, Runnable> actions = new LinkedHashMap<>();
     actions.put("Add activity", () -> a.tools.editActivity(null));
     actions.put("Timers", () -> a.go("Timers"));
-    actions.put("My plans", () -> a.go("Plans"));
+    actions.put("My routines", () -> a.go("Plans"));
     actions.put("Activity log", () -> a.go("History"));
     actions.put("Daily momentum", this::momentum);
-    actions.put("Workout library", () -> a.go("Plans"));
+    actions.put("Habit library", () -> a.go("Library"));
     for (Map.Entry<String, Runnable> e : actions.entrySet())
       p.getMenu()
           .add(e.getKey())
