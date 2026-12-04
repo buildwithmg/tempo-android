@@ -437,7 +437,7 @@ final class ActivityTools {
     if (n == 0)
       a.label(
           a.body,
-          "Once a habit reaches 90 practice days, you can graduate it here and keep its history.",
+          "Once a habit reaches " + AUTOMATIC + " practice days, you can graduate it here and keep its history.",
           16,
           MUTED);
   }

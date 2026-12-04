@@ -10,6 +10,9 @@ import org.json.*;
 final class TempoData extends SQLiteOpenHelper {
   JSONObject state;
 
+  /** Practice days for a habit to become automatic (Lally et al., 2010 average). */
+  static final int AUTOMATIC = 66;
+
   static JSONObject obj(Object... fields) {
     JSONObject o = new JSONObject();
     for (int i = 0; i < fields.length; i += 2) put(o, (String) fields[i], fields[i + 1]);

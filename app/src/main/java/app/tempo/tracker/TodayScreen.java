@@ -20,7 +20,6 @@ final class TodayScreen {
     {"All", "All"}, {"routine", "Routines"}, {"habit", "Habits"}, {"fitness", "Fitness"},
     {"reading", "Reading"}, {"health", "Health"}
   };
-  static final int AUTOMATIC = 90;
   final MainActivity a;
   final List<JSONObject> activities = new ArrayList<>();
   final Map<String, Integer> totals = new HashMap<>();
@@ -312,7 +311,7 @@ final class TodayScreen {
     state.setSingleLine();
     state.setEllipsize(TextUtils.TruncateAt.END);
     copy.addView(state);
-    // Progress toward an automatic habit (graduation at 90 practice days).
+    // Progress toward an automatic habit (graduation at AUTOMATIC practice days).
     LinearLayout growth = new LinearLayout(a);
     growth.setGravity(Gravity.CENTER_VERTICAL);
     growth.setPadding(0, a.dp(8), 0, 0);

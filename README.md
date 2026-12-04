@@ -4,11 +4,11 @@ Tempo is a native, offline Android tracker for habits, fitness, reading, hydrati
 
 ## Habits
 
-Create a habit with an identity, an existing routine as its cue, a two-minute starting step, and a reward. Open **Habit details** to see the current streak, best streak and number of practice days. A practice day counts once when the daily goal is reached. A missed day breaks the streak and preserves earned practice days. At 90 practice days, you can graduate the habit to retire its daily goal and direct reminders. Its history stays in Calendar and Insights. Settings lets you track a graduated habit again.
+Create a habit with an identity, an existing routine as its cue, a two-minute starting step, and a reward. Open **Habit details** to see the current streak, best streak and number of practice days. A practice day counts once when the daily goal is reached. A missed day breaks the streak and preserves earned practice days. At 66 practice days, the average time a new habit takes to become automatic, you can graduate the habit to retire its daily goal and direct reminders. Its history stays in Calendar and Insights. Settings lets you track a graduated habit again.
 
 ## Routines and the workout library
 
-Group exercises into a routine and show it on Today as one daily habit. Tapping it starts the first unfinished exercise and carries on through the rest. The workout library unlocks tougher routines at 7, 21, 45 and 66 practice days. Every card shows its progress toward 90 practice days, the point where a habit becomes automatic.
+Group exercises into a routine and show it on Today as one daily habit. Tapping it starts the first unfinished exercise and carries on through the rest. The workout library unlocks tougher routines at 7, 21, 45 and 66 practice days. Every card shows its progress toward 66 practice days, the point where a habit becomes automatic.
 
 ## Activities and reminders
 

@@ -408,14 +408,14 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
         .append(p.best)
         .append("\n")
         .append(p.days)
-        .append(" of 90 practice days");
+        .append(" of " + AUTOMATIC + " practice days");
     LinearLayout detail = column();
     pad(detail, 22, 8);
     label(detail, s.toString().trim(), 16, TEXT);
     space(detail, 10);
     ProgressBar growth = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-    growth.setMax(90);
-    growth.setProgress(Math.min(90, p.days));
+    growth.setMax(AUTOMATIC);
+    growth.setProgress(Math.min(AUTOMATIC, p.days));
     growth.setProgressTintList(ColorStateList.valueOf(GREEN));
     detail.addView(growth, -1, dp(8));
     space(detail, 14);
@@ -442,7 +442,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       sh.close();
       tools.editActivity(a);
     });
-    if (p.days >= 90 && !a.optBoolean("graduated"))
+    if (p.days >= AUTOMATIC && !a.optBoolean("graduated"))
       sh.button("Graduate", true, () -> {
         sh.close();
         graduate(a);
@@ -458,7 +458,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     for (JSONObject r : tools.reminders())
       if (id.equals(r.optString("target"))) Reminders.remove(this, r.optString("id"));
     render();
-    Rewards.show(this, "Habit graduated", a.optString("name") + " · 90 practice days earned", true);
+    Rewards.show(this, "Habit graduated", a.optString("name") + " · " + AUTOMATIC + " practice days earned", true);
   }
 
   void quick(JSONObject a, String plan) {
@@ -516,11 +516,11 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     chime();
     if (a.optString("cat").equals("habit")) {
       Progress p = progress(a);
-      if (p.days >= 90 && !a.optBoolean("graduated") && !a.optBoolean("offered")) {
+      if (p.days >= AUTOMATIC && !a.optBoolean("graduated") && !a.optBoolean("offered")) {
         put(a, "offered", true);
         data.save();
         confirm(
-            "90 practice days",
+            AUTOMATIC + " practice days",
             "Graduate this habit to remove its daily goal and reminders. Your history stays"
                 + " available.",
             "Graduate",
@@ -532,12 +532,12 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
               || p.current == 14
               || p.current == 30
               || p.current == 60
-              || p.days == 90;
+              || p.days == AUTOMATIC;
       String encouragement = Rewards.daily(today()).split("\\. ")[0] + ".";
       Rewards.show(
           this,
-          p.days == 90
-              ? "90 practice days earned"
+          p.days == AUTOMATIC
+              ? AUTOMATIC + " practice days earned"
               : milestone ? p.current + " days of showing up" : a.optString("name") + " logged",
           p.current
               + "-day streak · "
