@@ -15,7 +15,7 @@ final class History {
     c.set(Calendar.DAY_OF_MONTH, 1);
     String first = key(c);
     LinearLayout panel = a.card(a.body);
-    panel.setBackground(a.surface(0xff384a30, 22));
+    panel.setBackground(a.glass(22));
     LinearLayout title = a.row(panel);
     a.flex(title, a.text(format(day, "MMMM yyyy"), 23, TEXT, true));
     a.btn(

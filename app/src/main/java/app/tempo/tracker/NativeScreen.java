@@ -18,7 +18,15 @@ abstract class NativeScreen extends Activity {
       DEEP = 0xff25361f;
   FrameLayout stage;
   LinearLayout shell, body, nav;
-  ScrollView scroll;
+
+  GradientDrawable glass(int radius) {
+    GradientDrawable pane =
+        new GradientDrawable(
+            GradientDrawable.Orientation.TL_BR, new int[] {0x23ffffff, 0x11ededeb, 0x1494a699});
+    pane.setCornerRadius(dp(radius));
+    pane.setStroke(dp(1), 0x1cffffff);
+    return pane;
+  }
 
   int dp(float v) {
     return Math.round(getResources().getDisplayMetrics().density * v);
@@ -101,7 +109,7 @@ abstract class NativeScreen extends Activity {
     b.setStateListAnimator(null);
     b.setBackground(
         new RippleDrawable(
-            ColorStateList.valueOf(0x4497bc68), surface(bright ? GREEN : CARD, 20), null));
+            ColorStateList.valueOf(0x4497bc68), bright ? surface(GREEN, 24) : glass(24), null));
     b.setOnClickListener(v -> click.run());
     return b;
   }
@@ -113,7 +121,7 @@ abstract class NativeScreen extends Activity {
   LinearLayout card(LinearLayout p) {
     LinearLayout c = column();
     pad(c, 15, 13);
-    c.setBackground(surface(CARD, 18));
+    c.setBackground(glass(18));
     p.addView(c);
     space(p, 7);
     return c;
@@ -198,20 +206,31 @@ abstract class NativeScreen extends Activity {
   }
 
   void layout() {
+    layout(false);
+  }
+
+  void layout(boolean fixedHome) {
     stage = new FrameLayout(this);
     shell = column();
     stage.addView(shell);
-    stage.setBackgroundColor(BG);
+    stage.setBackground(new GlassBackdrop());
     setContentView(stage);
-    scroll = new ScrollView(this);
-    scroll.setFillViewport(true);
-    shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     body = column();
-    pad(body, 17, 14);
-    scroll.addView(body);
+    pad(body, 17, fixedHome ? 4 : 14);
+    LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(-1, 0, 1);
+    if (fixedHome) shell.addView(body, content);
+    else {
+      ScrollView scroll = new ScrollView(this);
+      scroll.setFillViewport(true);
+      shell.addView(scroll, content);
+      scroll.addView(body);
+    }
     nav = new LinearLayout(this);
     pad(nav, 8, 5);
-    nav.setBackground(surface(0xff293026, 26));
-    shell.addView(nav);
+    nav.setGravity(Gravity.CENTER_VERTICAL);
+    nav.setBackground(glass(36));
+    LinearLayout.LayoutParams dock = new LinearLayout.LayoutParams(-1, -2);
+    dock.setMargins(dp(14), dp(3), dp(14), dp(8));
+    shell.addView(nav, dock);
   }
 }

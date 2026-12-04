@@ -105,11 +105,7 @@ final class ActivityTools {
           if (existing == null) {
             a.data.state.optJSONArray("items").put(old);
             a.filter = old.optString("cat");
-            int count = 0;
-            for (JSONObject it : a.data.items())
-              if (it.optString("cat").equals(a.filter) && !it.optBoolean("graduated")) count++;
-            a.tilePage =
-                (count - 1) / (a.getResources().getConfiguration().screenHeightDp < 660 ? 2 : 4);
+            a.tilePage = Integer.MAX_VALUE;
           }
           a.data.checkGoal(old, today());
           a.data.save();

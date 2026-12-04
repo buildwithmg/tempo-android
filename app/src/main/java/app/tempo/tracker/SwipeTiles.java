@@ -27,8 +27,7 @@ final class SwipeTiles extends LinearLayout {
     }
     float dx = e.getX() - x, dy = e.getY() - y;
     if (e.getActionMasked() == MotionEvent.ACTION_MOVE
-        && Math.abs(dx) > slop
-        && Math.abs(dx) > Math.abs(dy)) {
+        && Math.max(Math.abs(dx), Math.abs(dy)) > slop) {
       getParent().requestDisallowInterceptTouchEvent(true);
       return true;
     }
@@ -36,7 +35,8 @@ final class SwipeTiles extends LinearLayout {
   }
 
   public boolean onTouchEvent(MotionEvent e) {
-    if (e.getActionMasked() == MotionEvent.ACTION_UP && Math.abs(e.getX() - x) > slop * 2)
+    if (e.getActionMasked() == MotionEvent.ACTION_UP
+        && Math.abs(e.getX() - x) > Math.max(slop * 2, Math.abs(e.getY() - y)))
       turn.page(e.getX() < x ? 1 : -1);
     return true;
   }

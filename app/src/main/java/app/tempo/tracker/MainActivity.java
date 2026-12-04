@@ -249,12 +249,14 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     sensors.unregisterListener(this);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().getDecorView().setSystemUiVisibility(0);
-    layout();
-    LinearLayout top = row(body);
-    TextView brand = text("Ⅲ   tempo.", 24, GREEN, true);
-    flex(top, brand);
-    btn(top, "Timers", false, () -> go("Timers"));
-    space(body, 12);
+    layout(page.equals("Today"));
+    if (!page.equals("Today")) {
+      LinearLayout top = row(body);
+      TextView brand = text("Ⅲ   tempo.", 24, GREEN, true);
+      flex(top, brand);
+      btn(top, "Timers", false, () -> go("Timers"));
+      space(body, 12);
+    }
     switch (page) {
       case "Calendar":
         History.calendar(this);
@@ -281,7 +283,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
         history(data.logs(day, offset(day, 1), null));
         break;
       default:
-        home();
+        new TodayScreen(this).attach();
     }
     for (int i = 0; i < PAGES.length; i++) {
       String name = PAGES[i];
@@ -291,17 +293,16 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       flex(nav, cell);
       ImageButton b = new ImageButton(this);
       b.setImageResource(ICONS[i]);
-      b.setColorFilter(active ? DEEP : GREEN);
+      b.setColorFilter(active ? DEEP : TEXT);
       pad(b, 11, 11);
       b.setContentDescription(name);
       b.setBackground(
           new RippleDrawable(
-              ColorStateList.valueOf(0x5577a05a), surface(active ? GREEN : CARD, 21), null));
+              ColorStateList.valueOf(0x5577a05a), active ? surface(GREEN, 30) : glass(30), null));
       b.setOnClickListener(v -> go(name));
       cell.addView(b, dp(60), dp(60));
-      TextView caption = text(name, 12, active ? GREEN : MUTED, false);
-      caption.setGravity(Gravity.CENTER);
-      cell.addView(caption);
+      b.setSelected(active);
+      if (android.os.Build.VERSION.SDK_INT >= 26) b.setTooltipText(name);
       cell.setOnClickListener(v -> go(name));
     }
   }
@@ -340,158 +341,6 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
         return R.drawable.ic_focus;
       default:
         return R.drawable.ic_habit;
-    }
-  }
-
-  void home() {
-    String today = today();
-    day = today;
-    boolean compact = getResources().getConfiguration().screenHeightDp < 660;
-    if (!compact) {
-      label(body, format(today, "EEEE, MMMM d"), 14, GREEN);
-      label(body, "Today’s rhythm", 30, TEXT);
-      space(body, 6);
-    } else pad(body, 14, 5);
-    Map<String, Integer> amounts = new HashMap<>();
-    for (JSONObject l : data.logs(today, offset(today, 1), null)) {
-      String id = l.optString("id");
-      amounts.put(id, amounts.getOrDefault(id, 0) + l.optInt("v"));
-    }
-    int done = 0, active = 0;
-    List<JSONObject> visibleItems = new ArrayList<>();
-    for (JSONObject a : data.items()) {
-      if (a.optBoolean("graduated")) continue;
-      active++;
-      if (amounts.getOrDefault(a.optString("id"), 0) >= a.optInt("goal", 1)) done++;
-      if (filter.equals("All") || a.optString("cat").equals(filter)) visibleItems.add(a);
-    }
-    LinearLayout hero = card(body);
-    hero.setBackground(surface(0xff34452d, 23));
-    LinearLayout heroRow = row(hero);
-    LinearLayout copy = column();
-    flex(heroRow, copy);
-    label(copy, compact ? format(today, "EEE, MMM d") : "DAILY MOMENTUM", 12, GREEN);
-    label(copy, done + " of " + active + " goals", 24, TEXT);
-    heroRow.addView(Rewards.dailySprite(this), dp(62), dp(62));
-    label(hero, Rewards.daily(today), 15, TEXT);
-    LinearLayout head = row(body);
-    flex(head, text("Activities", 21, TEXT, true));
-    btn(
-        head,
-        filter.equals("All") ? "Filter" : filter,
-        false,
-        () ->
-            new AlertDialog.Builder(this)
-                .setTitle("Activity category")
-                .setItems(
-                    new String[] {"All", "habit", "fitness", "health", "reading"},
-                    (d, i) -> {
-                      filter = new String[] {"All", "habit", "fitness", "health", "reading"}[i];
-                      tilePage = 0;
-                      render();
-                    })
-                .show());
-    btn(head, "＋ Add", false, () -> tools.editActivity(null));
-    space(body, 6);
-    int per = getResources().getConfiguration().screenHeightDp < 660 ? 2 : 4;
-    int pages = Math.max(1, (visibleItems.size() + per - 1) / per);
-    tilePage = Math.min(tilePage, pages - 1);
-    SwipeTiles tiles = new SwipeTiles(this, delta -> changeTile(delta, pages));
-    body.addView(tiles);
-    for (int start = tilePage * per;
-        start < Math.min(visibleItems.size(), (tilePage + 1) * per);
-        start += 2) {
-      LinearLayout pair = row(tiles);
-      for (int j = 0; j < 2; j++) {
-        int idx = start + j;
-        if (idx >= visibleItems.size()) {
-          flex(pair, new Space(this));
-          continue;
-        }
-        JSONObject a = visibleItems.get(idx);
-        LinearLayout tile = column();
-        boolean roomy = getResources().getConfiguration().screenHeightDp >= 760;
-        pad(tile, 14, roomy ? 14 : 10);
-        tile.setMinimumHeight(dp(roomy ? 137 : 108));
-        tile.setBackground(
-            new RippleDrawable(
-                ColorStateList.valueOf(0x338cbd68),
-                surface(j == 0 ? 0xff2c382c : 0xff30392a, 20),
-                null));
-        flex(pair, tile);
-        LinearLayout title = row(tile);
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(iconFor(a.optString("cat")));
-        icon.setBackground(surface(0xff3c4b34, 12));
-        pad(icon, 6, 6);
-        title.addView(icon, dp(roomy ? 40 : 33), dp(roomy ? 40 : 33));
-        if (a.optString("cat").equals("habit")) {
-          Progress p = progress(a);
-          TextView count = text("  " + p.current + "d streak", 13, GREEN, true);
-          title.addView(count);
-        }
-        space(tile, roomy ? 8 : 3);
-        label(tile, a.optString("name"), 19, TEXT);
-        label(
-            tile,
-            amounts.getOrDefault(a.optString("id"), 0)
-                + " / "
-                + a.optInt("goal")
-                + " "
-                + a.optString("unit"),
-            13,
-            MUTED);
-        tile.setOnClickListener(v -> quick(a, null));
-        tile.setOnLongClickListener(
-            v -> {
-              tools.editActivity(a);
-              return true;
-            });
-        if (!a.optString("cat").equals("habit")) {
-          space(tile, 4);
-          label(
-              tile,
-              Arrays.asList("timed", "reps").contains(a.optString("mode"))
-                  ? "▷   Start set"
-                  : "＋   Log",
-              14,
-              GREEN);
-        }
-        if (a.optString("cat").equals("habit") && !a.optString("cue").isEmpty())
-          label(tile, "After " + a.optString("cue"), 14, MUTED);
-        if (a.optString("cat").equals("habit"))
-          btn(tile, "Habit details", false, () -> habitDetails(a));
-        if (j == 0) pair.addView(new Space(this), dp(7), 1);
-      }
-      space(tiles, 6);
-    }
-    if (visibleItems.isEmpty()) label(tiles, "No active activities in this category.", 15, MUTED);
-    if (pages > 1) {
-      LinearLayout controls = row(body);
-      btn(controls, "‹", false, () -> changeTile(-1, pages));
-      StringBuilder dots = new StringBuilder();
-      for (int n = 0; n < pages; n++) dots.append(n == tilePage ? "● " : "○ ");
-      TextView count =
-          text(pages <= 8 ? dots.toString() : (tilePage + 1) + " / " + pages, 17, GREEN, true);
-      count.setGravity(Gravity.CENTER);
-      count.setContentDescription("Activity page " + (tilePage + 1) + " of " + pages);
-      flex(controls, count);
-      btn(controls, "›", false, () -> changeTile(1, pages));
-    }
-    LinearLayout links = row(body);
-    flex(links, action("My plans", false, () -> go("Plans")));
-    flex(links, action("Activity log", false, () -> go("History")));
-  }
-
-  void changeTile(int delta, int pages) {
-    int n = Math.max(0, Math.min(pages - 1, tilePage + delta));
-    if (n != tilePage) {
-      tilePage = n;
-      render();
-      if (data.state.optBoolean("motion", true)) {
-        body.setTranslationX(dp(12) * delta);
-        body.animate().translationX(0).setDuration(140);
-      }
     }
   }
 
