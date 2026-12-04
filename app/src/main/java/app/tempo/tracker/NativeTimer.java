@@ -19,6 +19,7 @@ final class NativeTimer {
   String drawn = "", inputSet = "";
   long armedAt;
   boolean armed;
+  long lastTick = -1;
 
   NativeTimer(MainActivity a) {
     this.a = a;
@@ -199,8 +200,13 @@ final class NativeTimer {
           int duration = t.optInt(phase.equals("rest") ? "rest" : "duration");
           long left = Math.max(0, duration - elapsed);
           if (phase.equals("rest") && left == 0) {
+            a.fx(Sound.Fx.GO);
             next();
             return;
+          }
+          if (left > 0 && left <= 3 && left != lastTick && !phase.equals("count")) {
+            lastTick = left;
+            a.fx(Sound.Fx.TICK);
           }
           if (phase.equals("work") && left == 0) {
             if (!overtime(t)) {

@@ -20,6 +20,11 @@ abstract class NativeScreen extends Activity {
       PINK = 0xffd63f9c,
       BLUE = 0xff3a78d0;
   FrameLayout stage;
+  Sound sound;
+
+  void fx(Sound.Fx f) {
+    if (sound != null) sound.play(f);
+  }
   LinearLayout shell, body, nav;
 
   GradientDrawable glass(int radius) {
@@ -119,7 +124,11 @@ abstract class NativeScreen extends Activity {
             ColorStateList.valueOf(bright ? 0x44ffffff : 0x223f9a4e),
             bright ? surface(GREEN, 24) : glass(24),
             null));
-    b.setOnClickListener(v -> click.run());
+    b.setOnClickListener(
+        v -> {
+          fx(Sound.Fx.TAP);
+          click.run();
+        });
     return b;
   }
 
@@ -277,6 +286,7 @@ abstract class NativeScreen extends Activity {
     Sheet show() {
       if (sheet != null) sheet.close();
       sheet = this;
+      fx(Sound.Fx.WHOOSH);
       host.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
       scrim.setAlpha(0);
       scrim.animate().alpha(1).setDuration(160).start();
@@ -348,6 +358,7 @@ abstract class NativeScreen extends Activity {
           new RippleDrawable(ColorStateList.valueOf(0x223f9a4e), glass(16), null));
       row.setOnClickListener(
           v -> {
+            fx(Sound.Fx.TAP);
             s.close();
             chosen.pick(at);
           });

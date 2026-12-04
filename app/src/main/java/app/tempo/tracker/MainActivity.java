@@ -25,10 +25,9 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       planId,
       filter = "All";
   int tilePage, rewardCount;
-  String homeDay = today();
+  String homeDay = today(), sparkled;
   View reward;
   boolean ready, visible;
-  ToneGenerator tone;
   final Handler handler = new Handler(Looper.getMainLooper());
   NativeTimer timer;
   ActivityTools tools;
@@ -47,6 +46,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     sensors = getSystemService(SensorManager.class);
     gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
     data = new TempoData(this);
+    sound = new Sound(this);
     timer = new NativeTimer(this);
     tools = new ActivityTools(this);
     if (b != null) {
@@ -148,6 +148,8 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   protected void onResume() {
     super.onResume();
     visible = true;
+    syncSound();
+    sound.setVisible(true);
     if (ready) {
       syncWater();
       render();
@@ -158,6 +160,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   @Override
   protected void onPause() {
     visible = false;
+    sound.setVisible(false);
     handler.removeCallbacks(timer.tick);
     sensors.unregisterListener(this);
     super.onPause();
@@ -166,7 +169,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   @Override
   protected void onDestroy() {
     handler.removeCallbacksAndMessages(null);
-    if (tone != null) tone.release();
+    sound.release();
     super.onDestroy();
   }
 
@@ -231,13 +234,26 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     super.onBackPressed();
   }
 
+  void syncSound() {
+    if (data.state == null) return;
+    sound.setEffects(data.state.optBoolean("sound", true));
+    sound.setMusic(data.state.optBoolean("music", true));
+  }
+
   void chime() {
-    if (!data.state.optBoolean("sound", true)) return;
-    try {
-      if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 18);
-      tone.startTone(ToneGenerator.TONE_PROP_ACK, 85);
-    } catch (RuntimeException ignored) {
-    }
+    fx(Sound.Fx.SUCCESS);
+  }
+
+  /** True when every active goal is met on {@code when}. */
+  boolean allDone(String when) {
+    Map<String, Integer> sums = new HashMap<>();
+    for (JSONObject log : data.logs(when, offset(when, 1), null))
+      sums.merge(log.optString("id"), log.optInt("v"), Integer::sum);
+    int open = 0;
+    for (JSONObject it : data.items())
+      if (!it.optBoolean("graduated") && sums.getOrDefault(it.optString("id"), 0) < it.optInt("goal", 1))
+        open++;
+    return open == 0;
   }
 
   void go(String next) {
@@ -329,6 +345,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
         pill.addView(label);
         pill.setContentDescription(home ? "New habit" : name);
         pill.setOnClickListener(v -> {
+          fx(Sound.Fx.TAP);
           if (home) tools.editActivity(null);
           else go(name);
         });
@@ -343,7 +360,11 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       b.setContentDescription(name);
       GradientDrawable mask = surface(0xffffffff, 30);
       b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), null, mask));
-      b.setOnClickListener(v -> go(name));
+      b.setOnClickListener(
+          v -> {
+            fx(Sound.Fx.TAP);
+            go(name);
+          });
       if (android.os.Build.VERSION.SDK_INT >= 26) b.setTooltipText(name);
       nav.addView(b, new LinearLayout.LayoutParams(0, dp(54), 1));
     }
@@ -458,6 +479,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     for (JSONObject r : tools.reminders())
       if (id.equals(r.optString("target"))) Reminders.remove(this, r.optString("id"));
     render();
+    fx(Sound.Fx.FANFARE);
     Rewards.show(this, "Habit graduated", a.optString("name") + " · " + AUTOMATIC + " practice days earned", true);
   }
 
@@ -513,7 +535,8 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   }
 
   void celebrate(JSONObject a) {
-    chime();
+    boolean perfect = allDone(day);
+    fx(perfect ? Sound.Fx.FANFARE : Sound.Fx.SUCCESS);
     if (a.optString("cat").equals("habit")) {
       Progress p = progress(a);
       if (p.days >= AUTOMATIC && !a.optBoolean("graduated") && !a.optBoolean("offered")) {
@@ -532,7 +555,9 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
               || p.current == 14
               || p.current == 30
               || p.current == 60
-              || p.days == AUTOMATIC;
+              || p.days == AUTOMATIC
+              || perfect;
+      if (milestone && !perfect) fx(Sound.Fx.FANFARE);
       String encouragement = Rewards.daily(today()).split("\\. ")[0] + ".";
       Rewards.show(
           this,
@@ -549,8 +574,8 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     } else
       Rewards.show(
           this,
-          a.optString("name") + " logged",
+          perfect ? "Every goal done!" : a.optString("name") + " logged",
           Rewards.daily(today()).split("\\. ")[0] + ".",
-          false);
+          perfect);
   }
 }

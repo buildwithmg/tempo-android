@@ -10,6 +10,10 @@ Create a habit with an identity, an existing routine as its cue, a two-minute st
 
 A shaded green buddy lives on Today. It waves when nothing is done yet, hops as you make progress, cheers with confetti when every goal is complete, sparkles when a workout unlocks and gets sleepy on quiet days. Tap it for a new pep talk built from your streaks, your next habit and its two-minute starting step. It also pops up to celebrate each logged activity.
 
+## Sound
+
+Tempo plays a light, looping background track while it is open and sound effects for taps, sheets, the buddy's jumps and giggles, logged activities, perfect days, unlocks and the last three seconds of each timer set. All audio is synthesized on the device the first time Tempo runs. The music pauses when Tempo leaves the screen and does not start while another app is playing audio. Turn off **Sound effects** or **Background music** in Settings.
+
 ## Routines and the workout library
 
 Group exercises into a routine and show it on Today as one daily habit. Tapping it starts the first unfinished exercise and carries on through the rest. The workout library unlocks tougher routines at 7, 21, 45 and 66 practice days. Every card shows its progress toward 66 practice days, the point where a habit becomes automatic.

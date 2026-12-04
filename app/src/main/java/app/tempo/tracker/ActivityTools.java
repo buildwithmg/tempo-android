@@ -413,6 +413,8 @@ final class ActivityTools {
         (v, on) -> {
           put(a.data.state, key, on);
           a.data.save();
+          a.syncSound();
+          a.fx(Sound.Fx.TAP);
         });
   }
 
@@ -443,7 +445,8 @@ final class ActivityTools {
   }
 
   void settings() {
-    toggle("Gentle chimes", "sound", true, true);
+    toggle("Sound effects", "sound", true, true);
+    toggle("Background music", "music", true, true);
     toggle("Celebration animations", "motion", true, true);
     toggle("Pick up phone to finish a set", "gyro", false, a.gyro != null);
     a.space(a.body, 12);

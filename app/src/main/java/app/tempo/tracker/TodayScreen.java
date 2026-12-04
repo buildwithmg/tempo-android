@@ -194,6 +194,7 @@ final class TodayScreen {
       cell.setOnClickListener(
           v -> {
             if (date.equals(day)) return;
+            a.fx(Sound.Fx.TAP);
             a.homeDay = date;
             a.render();
           });
@@ -231,7 +232,12 @@ final class TodayScreen {
     bubble.setBackground(new Bubble(a.dp(22), tail, CARD));
     bubble.setMaxLines(4);
     bubble.setEllipsize(TextUtils.TruncateAt.END);
+    if (unlocked != null && !unlocked.id.equals(a.sparkled)) {
+      a.sparkled = unlocked.id;
+      scene.postDelayed(() -> a.fx(Sound.Fx.SPARKLE), 350);
+    }
     bubble.setOnClickListener(v -> {
+      a.fx(Sound.Fx.POP);
       if (unlocked != null) a.go("Plans");
       else momentum();
     });
@@ -242,9 +248,11 @@ final class TodayScreen {
     mascot.setOnClickListener(
         v -> {
           mascot.react();
-          a.chime();
+          a.fx(Sound.Fx.BOING);
+          mascot.postDelayed(() -> a.fx(Sound.Fx.GIGGLE), 160);
           line = (line + 1) % lines.size();
           say(bubble, lines.get(line), motion);
+          mascot.postDelayed(() -> a.fx(Sound.Fx.POP), 120);
         });
     if (motion) {
       mascot.talk(1600);
@@ -365,7 +373,11 @@ final class TodayScreen {
       chip.setBackground(
           new RippleDrawable(
               ColorStateList.valueOf(0x223f9a4e), a.surface(selected ? INK : CARD, 20), null));
-      chip.setOnClickListener(v -> filter(f[0]));
+      chip.setOnClickListener(
+          v -> {
+            a.fx(Sound.Fx.TAP);
+            filter(f[0]);
+          });
       chip.setContentDescription(f[1] + (selected ? ", selected" : " filter"));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, a.dp(38));
       lp.setMarginEnd(a.dp(8));
@@ -484,7 +496,10 @@ final class TodayScreen {
         name + ", " + status + ", goal " + goal + " " + unit + ", tap to start, hold to edit");
     card.setOnClickListener(
         v -> {
-          if (future) a.say("You can log this on " + format(day, "EEEE"));
+          if (future) {
+            a.fx(Sound.Fx.BWOMP);
+            a.say("You can log this on " + format(day, "EEEE"));
+          }
           else a.quick(item, null);
         });
     card.setOnLongClickListener(
@@ -536,7 +551,10 @@ final class TodayScreen {
     card.setContentDescription(plan.optString("name") + ", " + status + ", tap to start");
     card.setOnClickListener(
         v -> {
-          if (future) a.say("You can start this on " + format(day, "EEEE"));
+          if (future) {
+            a.fx(Sound.Fx.BWOMP);
+            a.say("You can start this on " + format(day, "EEEE"));
+          }
           else a.tools.startPlan(plan, day);
         });
     card.setOnLongClickListener(
