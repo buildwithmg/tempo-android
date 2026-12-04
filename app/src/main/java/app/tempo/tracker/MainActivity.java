@@ -1,6 +1,10 @@
 package app.tempo.tracker;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.os.Build;
+import android.provider.Settings;
+import org.json.*;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.hardware.*;
@@ -33,7 +37,49 @@ public class MainActivity extends Activity implements SensorEventListener {
         setContentView(web);
         web.loadUrl("file:///android_asset/index.html");
     }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        web.evaluateJavascript("window.openReminder && window.openReminder()",null);
+    }
     public final class Controls {
+        @JavascriptInterface public String reminderTarget() {
+            Intent intent = getIntent();
+            if (!"app.tempo.OPEN".equals(intent.getAction()) || intent.getData()==null) return "";
+            String target = intent.getData().getSchemeSpecificPart();
+            intent.setAction(null);
+            return target;
+        }
+        @JavascriptInterface public String reminders() {
+            JSONArray all = new JSONArray();
+            for (Object raw : Reminders.store(MainActivity.this).getAll().values()) {
+                try { all.put(new JSONObject((String)raw)); } catch(JSONException ignored) {}
+            }
+            return all.toString();
+        }
+        @JavascriptInterface public boolean reminderAccess() { return Reminders.enabled(MainActivity.this); }
+        @JavascriptInterface public void allowReminders() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    (!getPreferences(0).getBoolean("askedNotifications",false) || shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) {
+                    getPreferences(0).edit().putBoolean("askedNotifications",true).apply();
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},1);
+                } else {
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));
+                }
+            });
+        }
+        @JavascriptInterface public boolean saveReminder(String raw) {
+            try {
+                JSONObject r=new JSONObject(raw);
+                String id=r.getString("id");
+                if (r.getInt("hour")<0 || r.getInt("hour")>23 || r.getInt("minute")<0 || r.getInt("minute")>59) return false;
+                Reminders.schedule(MainActivity.this,id,r);
+                return Reminders.store(MainActivity.this).edit().putString(id,raw).commit();
+            } catch(JSONException e) { return false; }
+        }
+        @JavascriptInterface public void removeReminder(String id) { Reminders.remove(MainActivity.this,id); }
+
         @JavascriptInterface public boolean hasGyro() { return motion != null; }
         @JavascriptInterface public void display(boolean full, boolean detect) {
             runOnUiThread(() -> {
@@ -62,7 +108,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
     @Override public void onAccuracyChanged(Sensor s,int accuracy) {}
-    @Override protected void onResume(){super.onResume();visible=true;refreshSensor();}
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(requestCode,permissions,results);
+        if (requestCode==1) web.evaluateJavascript("window.refreshReminders && window.refreshReminders()",null);
+    }
+    @Override protected void onResume(){super.onResume();if(web!=null) web.evaluateJavascript("window.refreshReminders && window.refreshReminders()",null);visible=true;refreshSensor();}
     @Override protected void onPause(){visible=false;refreshSensor();super.onPause();}
     @Override public void onBackPressed(){web.evaluateJavascript("window.goBack && window.goBack()",v->{if ("false".equals(v)) super.onBackPressed();});}
 }
