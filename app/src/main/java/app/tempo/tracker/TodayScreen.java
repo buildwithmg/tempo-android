@@ -87,37 +87,47 @@ final class TodayScreen {
           a.text(complete + " of " + active + " daily goals complete", 14, MUTED, false);
       page.addView(progress);
       progress.setOnClickListener(v -> momentum());
-      a.space(page, height > 650 ? 20 : 10);
+      a.space(page, height > 650 ? 24 : 15);
       LinearLayout filters = a.row(page);
-      filters.setBackground(a.glass(30));
-      a.pad(filters, 3, 3);
-      for (String key : new String[] {"All", "habit", "fitness", "more"}) {
-        boolean other = key.equals("more");
-        boolean selected =
-            key.equals(a.filter)
-                || (other && (a.filter.equals("reading") || a.filter.equals("health")));
-        String label =
-            key.equals("All")
-                ? "All"
-                : key.equals("habit")
-                    ? "Habits"
-                    : key.equals("fitness") ? "Fitness" : selected ? category(a.filter) : "More";
-        Button b = a.action(label, selected, () -> {});
-        if (!selected)
-          b.setBackground(
-              new RippleDrawable(ColorStateList.valueOf(0x22ffffff), a.glass(26), null));
-        b.setTextSize(14);
-        a.pad(b, 0, 0);
-        b.setSingleLine(true);
-        b.setOnClickListener(
-            v -> {
-              if (other) filters(b);
-              else filter(key);
-            });
-        a.flex(filters, b);
-      }
+      int gap = a.dp(width >= 380 ? 12 : 8);
+      float availablePerFilter = (host.getWidth() - 3 * gap) / 4f;
+      boolean usePicker =
+          a.text("", 14, TEXT, true).getPaint().measureText("Reading") + a.dp(14)
+              > availablePerFilter;
+      if (usePicker) {
+        Button picker = a.action("Filter · " + category(a.filter), false, () -> {});
+        picker.setOnClickListener(v -> filters(picker));
+        filters.addView(picker);
+      } else
+        for (String key : new String[] {"All", "habit", "fitness", "more"}) {
+          boolean other = key.equals("more");
+          boolean selected =
+              key.equals(a.filter)
+                  || (other && (a.filter.equals("reading") || a.filter.equals("health")));
+          String label =
+              key.equals("All")
+                  ? "All"
+                  : key.equals("habit")
+                      ? "Habits"
+                      : key.equals("fitness") ? "Fitness" : selected ? category(a.filter) : "More";
+          Button b = a.action(label, selected, () -> {});
+          if (!selected)
+            b.setBackground(
+                new RippleDrawable(ColorStateList.valueOf(0x22ffffff), a.glass(26), null));
+          b.setTextSize(14);
+          a.pad(b, 0, 0);
+          b.setSingleLine(true);
+          b.setOnClickListener(
+              v -> {
+                if (other) filters(b);
+                else filter(key);
+              });
+          LinearLayout.LayoutParams chip = new LinearLayout.LayoutParams(0, -2, 1);
+          if (filters.getChildCount() > 0) chip.setMarginStart(gap);
+          filters.addView(b, chip);
+        }
     }
-    a.space(page, shortView ? 4 : 10);
+    a.space(page, shortView ? 4 : 16);
     int columns = width > 590 ? 4 : 2;
     float scale = a.getResources().getConfiguration().fontScale;
     page.measure(
