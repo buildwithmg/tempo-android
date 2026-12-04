@@ -1,0 +1,16 @@
+<resources>
+    <!-- Android 12+ always shows a system splash. Keep it a plain cream screen so Tempo's own
+         greeting (MainActivity.welcome) appears right after it without the icon. -->
+    <style name="TempoTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#3F9A4E</item>
+        <item name="android:colorPrimary">#F6F7EA</item>
+        <item name="android:colorPrimaryDark">#F6F7EA</item>
+        <item name="android:windowBackground">#F6F7EA</item>
+        <item name="android:statusBarColor">#F6F7EA</item>
+        <item name="android:navigationBarColor">#F6F7EA</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowSplashScreenBackground">#F6F7EA</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/blank</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

@@ -272,6 +272,7 @@ final class TodayScreen {
           mascot.postDelayed(() -> a.fx(Sound.Fx.GIGGLE), 160);
           line = (line + 1) % lines.size();
           say(bubble, lines.get(line), motion);
+          a.voice.say(lines.get(line));
           mascot.postDelayed(() -> a.fx(Sound.Fx.POP), 120);
         });
     if (motion) {

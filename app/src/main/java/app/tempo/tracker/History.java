@@ -126,10 +126,15 @@ final class History {
     List<JSONObject> items = a.data.items();
     items.add(focus());
     List<String> names = new ArrayList<>();
-    int sel = 0;
+    int sel = -1;
     for (int i = 0; i < items.size(); i++) {
       names.add(items.get(i).optString("name"));
       if (items.get(i).optString("id").equals(a.metric)) sel = i;
+    }
+    // The chosen activity may have been deleted since; fall back to the first one.
+    if (sel < 0) {
+      sel = 0;
+      a.metric = items.get(0).optString("id");
     }
     Spinner selector = a.choices(a.body, "Activity", names, sel);
     selector.setOnItemSelectedListener(

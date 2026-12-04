@@ -85,6 +85,7 @@ final class NativeTimer {
 
   /** Count-up time tracking with no countdown pressure. */
   void track(JSONObject item, String plan) {
+    lastLine = null;
     JSONObject run = a.data.state.optJSONObject("planRun");
     put(
         a.data.state,
@@ -140,6 +141,7 @@ final class NativeTimer {
   }
 
   void setup(JSONObject item, String plan) {
+    lastLine = null;
     int[] p = prefs(item);
     put(
         a.data.state,
@@ -336,6 +338,20 @@ final class NativeTimer {
     cheer.setMaxLines(2);
     cheer.setPadding(a.dp(8), 0, 0, 0);
     a.flex(buddyRow, cheer);
+    // With the voice on, the buddy says its lines out loud instead of writing them.
+    TextView hint = a.text("🔊  Your buddy is cheering you on. Tap to hear it again.", 13, MainActivity.MUTED, false);
+    hint.setPadding(a.dp(8), 0, 0, 0);
+    a.flex(buddyRow, hint);
+    boolean speaks = a.voice.speaks();
+    cheer.setVisibility(speaks ? View.GONE : View.VISIBLE);
+    hint.setVisibility(speaks ? View.VISIBLE : View.GONE);
+    buddyRow.setOnClickListener(
+        v -> {
+          if (lastLine == null) return;
+          buddy.react();
+          buddy.talk(1400);
+          a.voice.say(lastLine);
+        });
     a.space(screen, 10);
 
     // Stats
@@ -446,6 +462,17 @@ final class NativeTimer {
     reps.setText("" + Math.max(0, n + d));
   }
 
+  String lastLine;
+
+  /** Shows the line, and has the buddy say it out loud when it is new. */
+  void speak(String line) {
+    cheer.setText(line.toUpperCase(Locale.getDefault()));
+    if (line.equals(lastLine)) return;
+    lastLine = line;
+    buddy.talk(Math.max(1200, line.length() * 70));
+    a.voice.say(line);
+  }
+
   String pep(String phase, float ratio, long leftSec, boolean over) {
     if (phase.equals("track")) {
       if (leftSec < 0) return "Taking a break. Resume when you're ready.";
@@ -506,11 +533,7 @@ final class NativeTimer {
             screen.setBackgroundColor(along(TRACK_BG, ratio));
             ring.set(ratio, parts[0], parts[1], detail, tone);
             subtitle.setTextColor(NativeScreen.blend(tone, MainActivity.INK, .35f));
-            String line = pep(phase, ratio, paused ? -1 : ms / 1000, false);
-            if (!line.toUpperCase(Locale.getDefault()).contentEquals(cheer.getText())) {
-              cheer.setText(line.toUpperCase(Locale.getDefault()));
-              buddy.talk(1200);
-            }
+            speak(pep(phase, ratio, paused ? -1 : ms / 1000, false));
             Mascot.Mood next =
                 paused ? Mascot.Mood.SLEEPY : ratio >= 1 ? Mascot.Mood.CHEER : Mascot.Mood.HAPPY;
             if (next != mood) {
@@ -592,11 +615,7 @@ final class NativeTimer {
           screen.setBackgroundColor(bg);
           ring.set(ratio, parts[0], parts[1], detail, tone);
           subtitle.setTextColor(NativeScreen.blend(tone, MainActivity.INK, .35f));
-          String line = pep(phase, ratio, leftSec, over);
-          if (!line.toUpperCase(Locale.getDefault()).contentEquals(cheer.getText())) {
-            cheer.setText(line.toUpperCase(Locale.getDefault()));
-            buddy.talk(1200);
-          }
+          speak(pep(phase, ratio, leftSec, over));
           Mascot.Mood next =
               phase.equals("count") || over || (!rest && leftSec <= 10)
                   ? Mascot.Mood.CHEER

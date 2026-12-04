@@ -925,6 +925,7 @@ final class ActivityTools {
   void settings() {
     toggle("Sound effects", "sound", true, true);
     toggle("Background music", "music", true, true);
+    toggle("Buddy voice (talks during timers)", "voice", true, true);
     toggle("Celebration animations", "motion", true, true);
     toggle("Pick up phone to finish a set", "gyro", false, a.gyro != null);
     a.space(a.body, 8);

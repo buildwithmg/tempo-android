@@ -29,9 +29,11 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   String shownPage, shownDay, shownFilter, shownLibraryFilter;
   int shownTab = -1;
   View reward;
-  boolean ready, visible;
+  boolean ready, visible, fresh;
+  View welcomeView;
   final Handler handler = new Handler(Looper.getMainLooper());
   NativeTimer timer;
+  Voice voice;
   ActivityTools tools;
   SensorManager sensors;
   Sensor gyro;
@@ -67,8 +69,10 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     gyro = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
     data = new TempoData(this);
     sound = new Sound(this);
+    voice = new Voice(this, sound);
     timer = new NativeTimer(this);
     tools = new ActivityTools(this);
+    fresh = b == null;
     if (b != null) {
       page = b.getString("page", "Today");
       day = b.getString("day", today());
@@ -127,6 +131,115 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     syncWater();
     render();
     openReminder();
+    if (fresh) {
+      fresh = false;
+      welcome();
+    }
+  }
+
+  static final String[] UPLIFT = {
+    "Small steps every day become a life you're proud of.",
+    "You don't need a perfect day. Just one good step.",
+    "Showing up is the hardest part, and you're here.",
+    "Every time you show up, you prove who you are becoming.",
+    "Progress, not perfection.",
+    "Today is a fresh page. Write something kind on it.",
+    "Two minutes is enough to begin.",
+    "Be proud of how far you've come.",
+    "Your future self is cheering for you right now.",
+    "Tiny habits, big changes.",
+    "Start where you are. Use what you have.",
+    "Consistency beats intensity, every time.",
+    "Be gentle with yourself and keep going.",
+    "One small win can turn the whole day around.",
+    "The best time to start is now. The second best is also now.",
+    "You've done hard things before. You can do this.",
+    "Growth is quiet. Keep watering it.",
+    "Missing a day is human. Coming back is the habit.",
+    "Make it easy, make it small, make it yours.",
+    "Breathe in. Begin again.",
+    "A little better than yesterday is plenty.",
+    "Your habits are votes for the person you want to be."
+  };
+
+  /**
+   * A short welcome when Tempo opens: the buddy waves with a greeting for the time of day and an
+   * encouraging line, then the screen fades into Today. Tap to skip.
+   */
+  void welcome() {
+    ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+    FrameLayout overlay = new FrameLayout(this);
+    overlay.setBackgroundColor(BG);
+    overlay.setClickable(true);
+    overlay.setElevation(dp(40));
+    LinearLayout box = column();
+    box.setGravity(Gravity.CENTER_HORIZONTAL);
+    pad(box, 32, 0);
+    overlay.addView(box, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+    boolean motion = motion();
+    Mascot buddy = new Mascot(this, Mascot.Mood.WAVE, motion);
+    box.addView(buddy, dp(170), dp(190));
+    space(box, 18);
+    int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+    String hello =
+        hour < 5 ? "Hello, night owl!" : hour < 12 ? "Good morning!" : hour < 17 ? "Good afternoon!" : "Good evening!";
+    TextView title = text(hello, 32, TEXT, true);
+    title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+    title.setGravity(Gravity.CENTER);
+    box.addView(title);
+    space(box, 14);
+    TextView line = scribble(UPLIFT[new Random().nextInt(UPLIFT.length)], 20, GREEN);
+    line.setGravity(Gravity.CENTER);
+    box.addView(line);
+    int days = Library.practiceDays(data);
+    if (days > 0) {
+      space(box, 18);
+      TextView stat =
+          text(days == 1 ? "1 day of practice so far. Let's add another." : days + " days of practice so far. Keep it going!", 14, MUTED, false);
+      stat.setGravity(Gravity.CENTER);
+      box.addView(stat);
+    }
+    TextView skip = text("Tap anywhere to begin", 13, 0xffa3a89c, false);
+    skip.setGravity(Gravity.CENTER);
+    FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    sp.bottomMargin = dp(48);
+    overlay.addView(skip, sp);
+    decor.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+    welcomeView = overlay;
+    if (motion) {
+      buddy.talk(1400);
+      View[] parts = {title, line, skip};
+      for (int i = 0; i < parts.length; i++) {
+        parts[i].setAlpha(0);
+        parts[i].setTranslationY(dp(14));
+        parts[i]
+            .animate()
+            .alpha(1)
+            .translationY(0)
+            .setStartDelay(150 + 180L * i)
+            .setDuration(380)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            .start();
+      }
+    }
+    Runnable done = this::dismissWelcome;
+    overlay.setOnClickListener(v -> dismissWelcome());
+    overlay.postDelayed(done, 2600);
+  }
+
+  void dismissWelcome() {
+    View v = welcomeView;
+    if (v == null) return;
+    welcomeView = null;
+    v.animate()
+        .alpha(0)
+        .scaleX(1.06f)
+        .scaleY(1.06f)
+        .setDuration(320)
+        .withEndAction(() -> {
+          if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        })
+        .start();
   }
 
   void syncWater() {
@@ -183,6 +296,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   protected void onPause() {
     visible = false;
     sound.setVisible(false);
+    voice.stop();
     handler.removeCallbacks(timer.tick);
     sensors.unregisterListener(this);
     super.onPause();
@@ -192,6 +306,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   protected void onDestroy() {
     handler.removeCallbacksAndMessages(null);
     sound.release();
+    voice.release();
     super.onDestroy();
   }
 
@@ -240,6 +355,10 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
 
   @Override
   public void onBackPressed() {
+    if (welcomeView != null) {
+      dismissWelcome();
+      return;
+    }
     if (closeSheet()) return;
     if (ready && page.equals("Today") && !homeDay.equals(today())) {
       homeDay = today();
@@ -270,6 +389,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     sound.setEffects(data.state.optBoolean("sound", true));
     sound.setStyle(data.state.optString("musicStyle", "lofi"));
     sound.setMusic(data.state.optBoolean("music", true));
+    voice.setEnabled(data.state.optBoolean("voice", true));
   }
 
   void chime() {

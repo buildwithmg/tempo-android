@@ -30,7 +30,7 @@ final class Sound {
   private MediaPlayer player;
   private File musicFile, dir;
   private String style = "lofi";
-  private boolean ready, effects = true, music = true, visible;
+  private boolean ready, effects = true, music = true, visible, switching, ducked;
 
   Sound(Context c) {
     context = c.getApplicationContext();
@@ -56,6 +56,8 @@ final class Sound {
           if (player != null) player.release();
           player = null;
           musicFile = track();
+          // Our own track was just playing, so don't mistake it for someone else's audio.
+          switching = true;
           sync();
         });
   }
@@ -64,6 +66,22 @@ final class Sound {
     if (dir == null) return null;
     File f = new File(dir, style.equals("playful") ? "music.wav" : "lofi.wav");
     return f.isFile() ? f : null;
+  }
+
+  /** Lowers the music while the buddy talks. */
+  void duck(boolean on) {
+    main.post(
+        () -> {
+          boolean was = ducked;
+          ducked = on;
+          // Once the buddy stops talking, start the music if it was waiting.
+          if (player == null) {
+            if (was && !on) sync();
+            return;
+          }
+          float v = (style.equals("playful") ? .32f : .45f) * (on ? .3f : 1);
+          player.setVolume(v, v);
+        });
   }
 
   void setMusic(boolean on) {
@@ -106,8 +124,9 @@ final class Sound {
             return;
           }
           AudioManager am = context.getSystemService(AudioManager.class);
-          // Never talk over the person's own music or podcast.
-          if (player == null && am != null && am.isMusicActive()) return;
+          // Never talk over the person's own audio (our own voice clips don't count).
+          if (player == null && !switching && !ducked && am != null && am.isMusicActive()) return;
+          switching = false;
           try {
             if (player == null) {
               player = new MediaPlayer();
@@ -118,7 +137,7 @@ final class Sound {
                       .build());
               player.setDataSource(musicFile.getPath());
               player.setLooping(true);
-              float v = style.equals("playful") ? .32f : .45f;
+              float v = (style.equals("playful") ? .32f : .45f) * (ducked ? .3f : 1);
               player.setVolume(v, v);
               player.prepare();
             }

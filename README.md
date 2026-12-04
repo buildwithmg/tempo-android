@@ -10,11 +10,13 @@ Hold any card on Today for options: start it, set or change its reminder, edit i
 
 ## Your buddy
 
+Opening Tempo shows a short welcome instead of the app icon: the buddy waves, greets you for the time of day and shares an encouraging line, then fades into Today. Tap to skip.
+
 A flat green buddy lives on Today. It waves when nothing is done yet, hops as you make progress, cheers with confetti when every goal is complete, sparkles when a program reaches a new stage and gets sleepy on quiet days. Tap it for a new pep talk built from your streaks, your next habit and its two-minute starting step. It also pops up to celebrate each logged activity.
 
 ## Sound
 
-Tempo plays a calm lo-fi track while it is open: soft electric-piano chords, a slow swung beat, a sparse kalimba melody, light rain and vinyl crackle. A bouncier **Playful** track is available under **Music** in Settings. It also plays and sound effects for taps, sheets, the buddy's jumps and giggles, logged activities, perfect days, unlocks and the last three seconds of each timer set. All audio is synthesized on the device the first time Tempo runs. The music pauses when Tempo leaves the screen and does not start while another app is playing audio. Turn off **Sound effects** or **Background music** in Settings.
+Tempo plays a calm lo-fi track while it is open: soft electric-piano chords, a slow swung beat, a sparse kalimba melody, light rain and vinyl crackle. A bouncier **Playful** track is available under **Music** in Settings. It also plays and sound effects for taps, sheets, the buddy's jumps and giggles, logged activities, perfect days, unlocks and the last three seconds of each timer set. All audio is synthesized on the device the first time Tempo runs. The music pauses when Tempo leaves the screen and does not start while another app is playing audio. During timers the buddy talks: it says its encouragement out loud and the music dips while it speaks. Tap the buddy to hear the line again, or tap it on Today for a spoken pep talk. The voice is a set of recordings bundled with the app (made once with the open-source Kokoro voice model, see `tools/generate_voice.py`), so nothing is synthesized on the phone and it works offline. Turn off **Sound effects**, **Background music** or **Buddy voice** in Settings.
 
 ## Habit library
 
