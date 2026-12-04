@@ -8,7 +8,7 @@ Create a habit with an identity, an existing routine as its cue, a two-minute st
 
 ## Your buddy
 
-A shaded green buddy lives on Today. It waves when nothing is done yet, hops as you make progress, cheers with confetti when every goal is complete, sparkles when a workout unlocks and gets sleepy on quiet days. Tap it for a new pep talk built from your streaks, your next habit and its two-minute starting step. It also pops up to celebrate each logged activity.
+A flat green buddy lives on Today. It waves when nothing is done yet, hops as you make progress, cheers with confetti when every goal is complete, sparkles when a workout unlocks and gets sleepy on quiet days. Tap it for a new pep talk built from your streaks, your next habit and its two-minute starting step. It also pops up to celebrate each logged activity.
 
 ## Sound
 
@@ -17,6 +17,12 @@ Tempo plays a light, looping background track while it is open and sound effects
 ## Routines and the workout library
 
 Group exercises into a routine and show it on Today as one daily habit. Tapping it starts the first unfinished exercise and carries on through the rest. The workout library unlocks tougher routines at 7, 21, 45 and 66 practice days. Every card shows its progress toward 66 practice days, the point where a habit becomes automatic.
+
+## Timers and time tracking
+
+Countdown timers fill the screen with a ring that closes as time runs out, while the background shifts from mint to coral. The remaining time shows in hours with one decimal, then minutes, then seconds. Choose **Track time (count up)** for activities such as cooking or reading, where you want to measure the time without the pressure of a countdown. Pause, resume, or stop and save from the app or from the notification. Insights shows a **Time spent** breakdown for each day, week or month.
+
+While a timer runs, an ongoing notification shows a live clock in the status bar and on the lock screen. On Android 16 and One UI 8 and newer, Tempo asks the system to promote it to a Live Update, which can appear as a status-bar chip and in Samsung's Now Bar.
 
 ## Activities and reminders
 

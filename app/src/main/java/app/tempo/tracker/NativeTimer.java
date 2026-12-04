@@ -14,7 +14,7 @@ import org.json.*;
 final class NativeTimer {
   final MainActivity a;
   LinearLayout screen;
-  TextView digits, subtitle;
+  TextView subtitle;
   EditText reps;
   String drawn = "", inputSet = "";
   long armedAt;
@@ -83,6 +83,56 @@ final class NativeTimer {
         });
   }
 
+  /** Count-up time tracking with no countdown pressure. */
+  void track(JSONObject item) {
+    put(
+        a.data.state,
+        "timer",
+        obj(
+            "id", item.optString("id"), "day", a.page.equals("Timers") ? today() : a.day,
+            "phase", "track", "start", System.currentTimeMillis(), "away", 0));
+    a.data.save();
+    a.closeSheet();
+    askNotifications();
+    screen();
+  }
+
+  void askNotifications() {
+    if (android.os.Build.VERSION.SDK_INT >= 33
+        && a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        && !a.getPreferences(0).getBoolean("askedTimerNotifications", false)) {
+      a.getPreferences(0).edit().putBoolean("askedTimerNotifications", true).apply();
+      a.requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 2);
+    }
+  }
+
+  void pause(boolean on) {
+    JSONObject t = timer();
+    if (t == null) return;
+    long now = System.currentTimeMillis();
+    if (on && !t.has("pausedAt")) put(t, "pausedAt", now);
+    else if (!on && t.has("pausedAt")) {
+      put(t, "away", t.optLong("away") + now - t.optLong("pausedAt"));
+      t.remove("pausedAt");
+    }
+    a.data.save();
+    screen();
+  }
+
+  void saveTracked() {
+    JSONObject t = timer();
+    if (t == null) return;
+    JSONObject item = a.data.find(t.optString("id"));
+    int minutes = LiveTimer.minutes(LiveTimer.tracked(t, System.currentTimeMillis()));
+    a.data.state.remove("timer");
+    if (minutes > 0) a.saveEntry(item, minutes, t.optString("day"));
+    a.data.save();
+    a.render();
+    if (minutes > 0) a.celebrate(item);
+    else a.say("Under 30 seconds, so nothing was saved");
+  }
+
   void setup(JSONObject item, String plan) {
     int[] p = prefs(item);
     put(
@@ -111,7 +161,62 @@ final class NativeTimer {
             p[2]));
     a.data.save();
     a.closeSheet();
+    askNotifications();
     screen();
+  }
+
+  TimerRing ring;
+  Mascot buddy;
+  TextView cheer;
+  Mascot.Mood mood;
+
+  static final float[] STOPS = {0, .5f, .8f, 1};
+  static final int[] WORK_BG = {0xffdcf2cf, 0xfffff0c2, 0xffffdcbc, 0xffffc8c2},
+      WORK_RING = {0xff3f9a4e, 0xffd09400, 0xffe5742b, 0xffd94b46},
+      REST_BG = {0xffd5e7fa, 0xffd8ecf5, 0xffdcf0ea, 0xffe0f3dc},
+      REST_RING = {0xff3a78d0, 0xff3a8fc0, 0xff3a9f9a, 0xff3f9a4e},
+      TRACK_BG = {0xffe2eff9, 0xffe4f3ec, 0xffeef4dc, 0xffe0f1d4},
+      TRACK_RING = {0xff3a78d0, 0xff3a9f9a, 0xff6a9f3a, 0xff3f9a4e};
+
+  static int along(int[] colors, float r) {
+    r = Math.max(0, Math.min(1, r));
+    for (int i = 1; i < STOPS.length; i++)
+      if (r <= STOPS[i])
+        return NativeScreen.blend(
+            colors[i - 1], colors[i], (r - STOPS[i - 1]) / (STOPS[i] - STOPS[i - 1]));
+    return colors[colors.length - 1];
+  }
+
+  Button big(String title, boolean primary, Runnable click) {
+    Button b = a.action(title, primary, click);
+    b.setTextSize(primary ? 20 : 17);
+    b.setTextColor(primary ? 0xffffffff : MainActivity.TEXT);
+    b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    b.setBackground(
+        new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(primary ? 0x33ffffff : 0x221e211c),
+            a.surface(primary ? MainActivity.INK : 0x8cffffff, 34),
+            null));
+    return b;
+  }
+
+  View stat(String label, String value) {
+    LinearLayout c = a.column();
+    c.setGravity(Gravity.CENTER);
+    c.setPadding(a.dp(8), a.dp(10), a.dp(8), a.dp(10));
+    c.setBackground(a.surface(0x8cffffff, 18));
+    TextView l = a.text(label, 11, MainActivity.MUTED, true);
+    l.setLetterSpacing(.12f);
+    l.setGravity(Gravity.CENTER);
+    TextView v = a.text(value, 18, MainActivity.TEXT, true);
+    v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    v.setSingleLine();
+    v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    v.setGravity(Gravity.CENTER);
+    c.addView(l);
+    c.addView(v);
+    c.setContentDescription(label + " " + value);
+    return c;
   }
 
   void screen() {
@@ -121,59 +226,231 @@ final class NativeTimer {
     a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     a.getWindow().getDecorView().setSystemUiVisibility(5894 | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     String phase = t.optString("phase");
-    boolean count = phase.equals("count") || overtime(t);
+    boolean tracking = phase.equals("track"), paused = t.has("pausedAt");
+    boolean count = !tracking && (phase.equals("count") || overtime(t)), rest = phase.equals("rest");
     drawn = count ? "input" : phase;
+    JSONObject item = a.data.find(t.optString("id"));
+    String unit = item.optString("unit");
+    int set = t.optInt("set"), total = t.optInt("total");
+    boolean motion =
+        a.data.state.optBoolean("motion", true)
+            && android.provider.Settings.Global.getFloat(
+                    a.getContentResolver(), "animator_duration_scale", 1)
+                > 0;
+
     a.stage = new FrameLayout(a);
     screen = a.column();
-    screen.setGravity(Gravity.CENTER);
-    a.pad(screen, 24, 18);
-    ScrollView viewport = new ScrollView(a);
-    viewport.setFillViewport(true);
-    viewport.addView(screen);
-    a.stage.addView(viewport);
+    screen.setPadding(a.dp(20), a.dp(26), a.dp(20), a.dp(20));
+    screen.setBackgroundColor(tracking ? TRACK_BG[0] : rest ? REST_BG[0] : WORK_BG[0]);
+    LiveTimer.post(a, a.data);
+    a.stage.addView(screen, -1, -1);
     a.setContentView(a.stage);
-    JSONObject item = a.data.find(t.optString("id"));
+
+    // Header: phase label, big name, close
+    LinearLayout top = a.row(screen);
+    LinearLayout titles = a.column();
+    a.flex(top, titles);
     subtitle =
-        a.label(
-            screen, "SET " + t.optInt("set") + " OF " + t.optInt("total"), 15, MainActivity.GREEN);
-    subtitle.setGravity(Gravity.CENTER);
-    a.label(screen, phase.equals("rest") ? "Rest" : item.optString("name"), 30, MainActivity.TEXT)
-        .setGravity(Gravity.CENTER);
-    digits = a.label(screen, "", 72, MainActivity.TEXT);
-    digits.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-    digits.setGravity(Gravity.CENTER);
-    a.space(screen, 16);
-    if (count) {
-      String set = t.optString("id") + "/" + t.optLong("start") + "/" + t.optInt("set");
-      String draft = set.equals(inputSet) && reps != null ? reps.getText().toString() : "";
-      inputSet = set;
-      reps = a.input(screen, "How many reps did you complete?", draft, true);
-      a.btn(
-          screen,
-          "Save count",
-          true,
-          () -> {
-            try {
-              int n = a.value(reps, 0, 99999);
-              complete(n);
-            } catch (IllegalArgumentException e) {
-              a.say(e.getMessage());
-            }
-          });
-    } else if (phase.equals("rest")) a.btn(screen, "Skip rest", true, this::next);
-    else {
-      Button stop = a.action("Stop set", true, () -> stop(false));
-      stop.setTextSize(22);
-      screen.addView(stop, -1, a.dp(80));
-      a.label(screen, "Tap anywhere to finish", 15, MainActivity.MUTED).setGravity(Gravity.CENTER);
-      screen.setOnClickListener(v -> stop(false));
+        a.text(
+            (tracking
+                    ? (paused ? "PAUSED" : "TRACKING TIME") + " · NO PRESSURE"
+                    : rest ? "REST · NEXT SET " + Math.min(total, set + 1) : "SET " + set + " OF " + total)
+                + (t.isNull("planId") ? "" : " · ROUTINE"),
+            13,
+            MainActivity.INK,
+            true);
+    subtitle.setLetterSpacing(.12f);
+    titles.addView(subtitle);
+    TextView name = a.text(rest ? "Breathe & rest" : item.optString("name"), 34, MainActivity.TEXT, true);
+    name.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+    name.setLetterSpacing(-.02f);
+    name.setSingleLine();
+    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    titles.addView(name);
+    Button close = big("✕", false, this::askEnd);
+    close.setTextSize(18);
+    close.setContentDescription("End session");
+    a.pad(close, 0, 0);
+    close.setMinWidth(0);
+    close.setMinimumWidth(0);
+    top.addView(close, a.dp(52), a.dp(52));
+    a.space(screen, 14);
+
+    // Set progress segments (time tracking shows when it started instead)
+    LinearLayout segs = a.row(screen);
+    if (tracking) {
+      TextView since =
+          a.text(
+              "Started at "
+                  + android.text.format.DateFormat.getTimeFormat(a)
+                      .format(new java.util.Date(t.optLong("start"))),
+              15,
+              MainActivity.MUTED,
+              false);
+      segs.addView(since);
     }
-    a.space(screen, 8);
-    a.btn(screen, "End session", false, this::askEnd);
+    for (int i = 1; i <= (tracking ? 0 : total); i++) {
+      View seg = new View(a);
+      seg.setBackground(
+          a.surface(i < set || (i == set && count) ? 0xd91e211c : i == set ? 0x731e211c : 0x261e211c, 4));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(8), 1);
+      if (i > 1) lp.setMarginStart(a.dp(6));
+      segs.addView(seg, lp);
+    }
+
+    // Ring fills the free space
+    FrameLayout area = new FrameLayout(a);
+    area.setPadding(0, a.dp(14), 0, a.dp(14));
+    screen.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
+    ring = new TimerRing(a);
+    area.addView(ring, -1, -1);
+    if (phase.equals("work") && !count) ring.setOnClickListener(v -> stop(false));
+    if (tracking) ring.setOnClickListener(v -> pause(!paused));
+
+    // Buddy with a live pep line
+    LinearLayout buddyRow = a.row(screen);
+    buddyRow.setPadding(a.dp(8), a.dp(6), a.dp(16), a.dp(6));
+    buddyRow.setBackground(a.surface(0x8cffffff, 24));
+    mood =
+        count ? Mascot.Mood.CHEER : tracking && paused ? Mascot.Mood.SLEEPY : rest ? Mascot.Mood.WAVE : Mascot.Mood.HAPPY;
+    buddy = new Mascot(a, mood, motion);
+    buddyRow.addView(buddy, a.dp(60), a.dp(64));
+    cheer = a.scribble("", 16, MainActivity.TEXT);
+    cheer.setMaxLines(2);
+    cheer.setPadding(a.dp(8), 0, 0, 0);
+    a.flex(buddyRow, cheer);
+    a.space(screen, 10);
+
+    // Stats
+    LinearLayout stats = a.row(screen);
+    String today = t.optString("day", today());
+    int done = 0;
+    for (JSONObject log : a.data.logs(today, offset(today, 1), item.optString("id")))
+      done += log.optInt("v");
+    int week = 0;
+    for (JSONObject log : a.data.logs(offset(today, -6), offset(today, 1), item.optString("id")))
+      week += log.optInt("v");
+    View[] chips = {
+      stat("GOAL", item.optInt("goal", 1) + " " + unit),
+      stat("TODAY", done + " " + unit),
+      tracking
+          ? stat("7 DAYS", week >= 60 && unit.equals("min") ? week / 60 + " h " + week % 60 + " m" : week + " " + unit)
+          : rest
+          ? stat("NEXT", "Set " + Math.min(total, set + 1))
+          : stat("REST", t.optInt("rest") >= 60 ? t.optInt("rest") / 60 + " min" : t.optInt("rest") + " s")
+    };
+    for (int i = 0; i < chips.length; i++) {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+      if (i > 0) lp.setMarginStart(a.dp(8));
+      stats.addView(chips[i], lp);
+    }
+    a.space(screen, 14);
+
+    // Controls fixed at the bottom
+    if (tracking) {
+      LinearLayout row = a.row(screen);
+      row.addView(
+          big(paused ? "Resume" : "Pause", false, () -> pause(!paused)),
+          new LinearLayout.LayoutParams(0, a.dp(68), 1));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(68), 2);
+      lp.setMarginStart(a.dp(10));
+      row.addView(big("Stop & save", true, this::saveTracked), lp);
+    } else if (count) {
+      String key = t.optString("id") + "/" + t.optLong("start") + "/" + set;
+      String draft =
+          key.equals(inputSet) && reps != null && reps.getText().length() > 0
+              ? reps.getText().toString()
+              : "" + item.optInt("goal", 1);
+      inputSet = key;
+      LinearLayout stepper = a.row(screen);
+      Button minus = big("−", false, () -> nudge(-1));
+      Button plus = big("+", false, () -> nudge(1));
+      minus.setTextSize(28);
+      plus.setTextSize(28);
+      reps = new EditText(a);
+      reps.setText(draft);
+      reps.setSelectAllOnFocus(true);
+      reps.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+      reps.setGravity(Gravity.CENTER);
+      reps.setTextSize(32);
+      reps.setTypeface(Typeface.create("sans-serif-black", Typeface.BOLD));
+      reps.setTextColor(MainActivity.TEXT);
+      reps.setBackground(a.surface(0xccffffff, 34));
+      reps.setContentDescription("Reps completed");
+      stepper.addView(minus, new LinearLayout.LayoutParams(a.dp(72), a.dp(68)));
+      LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(0, a.dp(68), 1);
+      mid.setMargins(a.dp(10), 0, a.dp(10), 0);
+      stepper.addView(reps, mid);
+      stepper.addView(plus, new LinearLayout.LayoutParams(a.dp(72), a.dp(68)));
+      a.space(screen, 10);
+      screen.addView(
+          big(
+              "Save " + unit,
+              true,
+              () -> {
+                try {
+                  complete(a.value(reps, 0, 99999));
+                } catch (IllegalArgumentException e) {
+                  a.say(e.getMessage());
+                }
+              }),
+          -1,
+          a.dp(68));
+    } else if (rest) {
+      LinearLayout row = a.row(screen);
+      row.addView(
+          big(
+              "+15 s",
+              false,
+              () -> {
+                put(t, "rest", t.optInt("rest") + 15);
+                a.data.save();
+              }),
+          new LinearLayout.LayoutParams(0, a.dp(68), 1));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(68), 2);
+      lp.setMarginStart(a.dp(10));
+      row.addView(big("Skip rest", true, this::next), lp);
+    } else {
+      screen.addView(big("Finish set", true, () -> stop(false)), -1, a.dp(68));
+    }
     screen.setFocusableInTouchMode(true);
     screen.requestFocus();
     sensor();
     tick.run();
+  }
+
+  void nudge(int d) {
+    int n;
+    try {
+      n = Integer.parseInt(reps.getText().toString());
+    } catch (NumberFormatException e) {
+      n = 0;
+    }
+    reps.setText("" + Math.max(0, n + d));
+  }
+
+  String pep(String phase, float ratio, long leftSec, boolean over) {
+    if (phase.equals("track")) {
+      if (leftSec < 0) return "Taking a break. Resume when you're ready.";
+      if (ratio >= 1) return "Goal reached! Stay as long as you like.";
+      long minute = leftSec / 60;
+      String[] calm = {
+        "No rush. I'm just keeping count.",
+        "Enjoy this time. It's yours.",
+        "Be fully here. I'll remember the minutes.",
+        "Every minute here is well spent."
+      };
+      return calm[(int) (minute / 5 % calm.length)];
+    }
+    if (phase.equals("count")) return "Nice set! How many did you do?";
+    if (over) return "Bonus time! Every extra rep counts.";
+    if (phase.equals("rest"))
+      return leftSec <= 5 ? "Get ready… here we go!" : "Shake it out and breathe deep.";
+    if (leftSec <= 10) return "Final seconds! Push!";
+    if (ratio < .25f) return "Strong start! Find your rhythm.";
+    if (ratio < .5f) return "Keep breathing. You've got this!";
+    if (ratio < .75f) return "Halfway there. Stay with it!";
+    return "Almost there! Don't stop now.";
   }
 
   boolean overtime(JSONObject t) {
@@ -196,6 +473,36 @@ final class NativeTimer {
           JSONObject t = timer();
           if (t == null || !a.visible) return;
           String phase = t.optString("phase");
+          if (phase.equals("track")) {
+            JSONObject item = a.data.find(t.optString("id"));
+            boolean paused = t.has("pausedAt");
+            long ms = LiveTimer.tracked(t, System.currentTimeMillis());
+            long goalMs = Math.max(1, item.optInt("goal", 1)) * 60000L;
+            float ratio = Math.min(1, ms / (float) goalMs);
+            String[] parts = TimerRing.splitUp(ms);
+            String detail =
+                paused
+                    ? "paused · " + TimerRing.clock(ms / 1000)
+                    : TimerRing.clock(ms / 1000)
+                        + (ratio >= 1 ? " · goal met" : " · goal " + item.optInt("goal", 1) + " min");
+            int tone = along(TRACK_RING, ratio);
+            screen.setBackgroundColor(along(TRACK_BG, ratio));
+            ring.set(ratio, parts[0], parts[1], detail, tone);
+            subtitle.setTextColor(NativeScreen.blend(tone, MainActivity.INK, .35f));
+            String line = pep(phase, ratio, paused ? -1 : ms / 1000, false);
+            if (!line.toUpperCase(Locale.getDefault()).contentEquals(cheer.getText())) {
+              cheer.setText(line.toUpperCase(Locale.getDefault()));
+              buddy.talk(1200);
+            }
+            Mascot.Mood next =
+                paused ? Mascot.Mood.SLEEPY : ratio >= 1 ? Mascot.Mood.CHEER : Mascot.Mood.HAPPY;
+            if (next != mood) {
+              mood = next;
+              buddy.setMood(next);
+            }
+            a.handler.postDelayed(this, paused ? 500 : 200);
+            return;
+          }
           long elapsed = elapsed(t);
           int duration = t.optInt(phase.equals("rest") ? "rest" : "duration");
           long left = Math.max(0, duration - elapsed);
@@ -219,25 +526,69 @@ final class NativeTimer {
               return;
             }
           }
-          boolean rest = phase.equals("rest");
-          float ratio = duration == 0 ? 1 : Math.min(1, (float) elapsed / duration);
-          screen.setBackgroundColor(
-              Color.HSVToColor(
-                  new float[] {rest ? 200 : 128 - 50 * ratio, .10f + .12f * ratio, .97f - .03f * ratio}));
-          String display = clock(left);
-          if (phase.equals("count"))
-            display =
-                t.has("restAt") && t.optInt("set") < t.optInt("total")
-                    ? "Rest "
-                        + clock(
-                            Math.max(
-                                0,
-                                t.optInt("rest")
-                                    - (System.currentTimeMillis() - t.optLong("restAt")) / 1000))
-                    : "Reps";
-          else if (overtime(t)) display = "+" + clock(elapsed - duration);
-          if (!display.contentEquals(digits.getText())) digits.setText(display);
-          a.handler.postDelayed(this, 250);
+          boolean rest = phase.equals("rest"), over = overtime(t);
+          long now = System.currentTimeMillis();
+          long elapsedMs = Math.max(0, now - t.optLong("start"));
+          float ratio;
+          int bg, tone;
+          String[] parts;
+          String detail;
+          long leftSec;
+          if (phase.equals("count")) {
+            boolean between = t.has("restAt") && t.optInt("set") < t.optInt("total");
+            long restLeft =
+                Math.max(0, t.optInt("rest") * 1000L - (now - t.optLong("restAt", now)));
+            if (between && restLeft > 0) {
+              ratio = 1 - restLeft / (float) Math.max(1, t.optInt("rest") * 1000L);
+              parts = TimerRing.split(restLeft);
+              parts[1] = parts[1] + " rest";
+              detail = "then set " + (t.optInt("set") + 1);
+              bg = along(REST_BG, ratio);
+              tone = along(REST_RING, ratio);
+            } else {
+              ratio = 1;
+              parts = new String[] {"✓", "set " + t.optInt("set") + " done"};
+              detail = "log your reps below";
+              bg = 0xffe2f2d6;
+              tone = MainActivity.GREEN;
+            }
+            leftSec = 0;
+          } else if (over) {
+            long extra = elapsedMs - duration * 1000L;
+            parts = TimerRing.split(extra);
+            parts[0] = "+" + parts[0];
+            parts[1] = parts[1] + " over";
+            ratio = 1;
+            detail = "goal " + TimerRing.clock(duration);
+            bg = WORK_BG[3];
+            tone = WORK_RING[3];
+            leftSec = 0;
+          } else {
+            long durMs = Math.max(1, duration * 1000L), leftMs = Math.max(0, durMs - elapsedMs);
+            ratio = Math.min(1, elapsedMs / (float) durMs);
+            parts = TimerRing.split(leftMs);
+            leftSec = (long) Math.ceil(leftMs / 1000.0);
+            detail = TimerRing.clock(leftSec) + " / " + TimerRing.clock(duration);
+            bg = along(rest ? REST_BG : WORK_BG, ratio);
+            tone = along(rest ? REST_RING : WORK_RING, ratio);
+          }
+          screen.setBackgroundColor(bg);
+          ring.set(ratio, parts[0], parts[1], detail, tone);
+          subtitle.setTextColor(NativeScreen.blend(tone, MainActivity.INK, .35f));
+          String line = pep(phase, ratio, leftSec, over);
+          if (!line.toUpperCase(Locale.getDefault()).contentEquals(cheer.getText())) {
+            cheer.setText(line.toUpperCase(Locale.getDefault()));
+            buddy.talk(1200);
+          }
+          Mascot.Mood next =
+              phase.equals("count") || over || (!rest && leftSec <= 10)
+                  ? Mascot.Mood.CHEER
+                  : rest ? Mascot.Mood.WAVE : Mascot.Mood.HAPPY;
+          if (next != mood) {
+            mood = next;
+            buddy.setMood(next);
+          }
+          a.handler.postDelayed(this, 100);
         }
       };
 
@@ -315,10 +666,13 @@ final class NativeTimer {
   }
 
   void askEnd() {
+    boolean tracking = timer() != null && "track".equals(timer().optString("phase"));
     a.confirm(
-        "End session?",
-        "Completed sets stay in your history.",
-        "End session",
+        tracking ? "Discard this time?" : "End session?",
+        tracking
+            ? "The time you tracked will not be saved. Use Stop & save to keep it."
+            : "Completed sets stay in your history.",
+        tracking ? "Discard" : "End session",
         () -> {
           a.data.state.remove("timer");
           a.data.save();

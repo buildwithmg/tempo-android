@@ -7,8 +7,7 @@ import android.os.SystemClock;
 import android.view.View;
 
 /**
- * Tempo's buddy: a soft green pentagon drawn with layered gradients so it reads as a lit, rounded
- * 3D figure. It breathes, blinks, glances around, waves, hops with squash and stretch, cheers with
+ * Tempo's buddy: a flat, soft green pentagon with simple shapes and solid colours. It breathes, blinks, glances around, waves, hops with squash and stretch, cheers with
  * confetti and reacts when tapped.
  */
 final class Mascot extends View {
@@ -25,7 +24,7 @@ final class Mascot extends View {
     SLEEPY
   }
 
-  private static final int LIGHT = 0xff8fdc86, BASE = 0xff4fae5c, DARK = 0xff2a7a3a,
+  private static final int BASE = 0xff4fae5c, DARK = 0xff2a7a3a,
       DEEP = 0xff1d5c2b, INK = 0xff1b1f1a;
   private static final int[] CONFETTI = {
     0xffe94f9a, 0xff3a8ee6, 0xfff4c23d, 0xff4fae5c, 0xffef6a3a, 0xff8c5ce0
@@ -102,10 +101,7 @@ final class Mascot extends View {
     }
     pentagon.close();
     body.setPathEffect(new CornerPathEffect(r * .42f));
-    body.setShader(
-        new RadialGradient(
-            -r * .38f, -r * .5f, r * 1.75f, new int[] {LIGHT, BASE, DARK},
-            new float[] {0, .45f, 1}, Shader.TileMode.CLAMP));
+    body.setColor(BASE);
   }
 
   private static float ease(float x) {
@@ -172,12 +168,9 @@ final class Mascot extends View {
     // --- Ground shadow shrinks as the buddy rises ---
     float lift = Math.min(1, hop / (r * .7f));
     float sw = r * (1.05f - .45f * lift);
-    fill.setShader(
-        new RadialGradient(cx, ground, sw, new int[] {0x55203020, 0x00203020}, null,
-            Shader.TileMode.CLAMP));
-    oval.set(cx - sw, ground - sw * .22f, cx + sw, ground + sw * .22f);
+    fill.setColor(0xffe4e7d2);
+    oval.set(cx - sw, ground - sw * .2f, cx + sw, ground + sw * .2f);
     c.drawOval(oval, fill);
-    fill.setShader(null);
 
     // --- Effects behind the body ---
     if (mood == Mood.CHEER || reacting) confetti(c, w, h, t);
@@ -220,40 +213,15 @@ final class Mascot extends View {
     foot(c, -r * .36f, r * 1.0f, r);
     foot(c, r * .36f, r * 1.0f, r);
 
-    // --- Body with lighting ---
-    c.drawPath(pentagon, body);
-    // ambient occlusion toward the bottom edge
-    fill.setShader(
-        new LinearGradient(0, r * .2f, 0, r * 1.15f, 0x00000000, 0x33102a14,
-            Shader.TileMode.CLAMP));
+    // --- Flat body with an offset shade for a cut-paper look ---
+    c.save();
+    c.translate(r * .05f, r * .07f);
+    fill.setColor(DARK);
     fill.setPathEffect(body.getPathEffect());
     c.drawPath(pentagon, fill);
     fill.setPathEffect(null);
-    // belly
-    fill.setShader(
-        new RadialGradient(0, r * .3f, r * .62f, new int[] {0x55d8f7c4, 0x00d8f7c4}, null,
-            Shader.TileMode.CLAMP));
-    oval.set(-r * .6f, -r * .12f, r * .6f, r * .9f);
-    c.drawOval(oval, fill);
-    // glossy specular highlight
-    c.save();
-    c.rotate(-32, -r * .45f, -r * .5f);
-    fill.setShader(
-        new RadialGradient(-r * .45f, -r * .5f, r * .3f, new int[] {0xb0ffffff, 0x00ffffff},
-            null, Shader.TileMode.CLAMP));
-    oval.set(-r * .75f, -r * .64f, -r * .15f, -r * .36f);
-    c.drawOval(oval, fill);
     c.restore();
-    // rim light on the right edge
-    line.setShader(
-        new LinearGradient(r * .4f, 0, r * 1.1f, 0, 0x00ffffff, 0x40ffffff,
-            Shader.TileMode.CLAMP));
-    line.setStrokeWidth(r * .05f);
-    line.setPathEffect(body.getPathEffect());
-    c.drawPath(pentagon, line);
-    line.setShader(null);
-    line.setPathEffect(null);
-    fill.setShader(null);
+    c.drawPath(pentagon, body);
 
     face(c, r, t, reacting);
     c.restore();
@@ -265,25 +233,17 @@ final class Mascot extends View {
     c.save();
     c.rotate(degrees, x, y);
     float len = r * .5f, thick = r * .2f;
-    fill.setShader(
-        new LinearGradient(x - thick, 0, x + thick, 0, BASE, DARK, Shader.TileMode.CLAMP));
+    fill.setColor(BASE);
     oval.set(x - thick / 2, y, x + thick / 2, y + len);
     c.drawRoundRect(oval, thick / 2, thick / 2, fill);
-    fill.setShader(
-        new RadialGradient(x - thick * .2f, y + len - thick * .2f, thick * .7f, LIGHT, BASE,
-            Shader.TileMode.CLAMP));
     c.drawCircle(x, y + len, thick * .62f, fill);
-    fill.setShader(null);
     c.restore();
   }
 
   private void foot(Canvas c, float x, float y, float r) {
-    fill.setShader(
-        new RadialGradient(x - r * .06f, y - r * .06f, r * .3f, new int[] {BASE, DARK, DEEP},
-            null, Shader.TileMode.CLAMP));
+    fill.setColor(DARK);
     oval.set(x - r * .24f, y - r * .12f, x + r * .24f, y + r * .13f);
     c.drawOval(oval, fill);
-    fill.setShader(null);
   }
 
   private void face(Canvas c, float r, long t, boolean reacting) {
@@ -323,17 +283,14 @@ final class Mascot extends View {
     }
 
     // --- Blush ---
-    fill.setShader(
-        new RadialGradient(0, 0, r * .14f, new int[] {0xc8ff7f9e, 0x00ff7f9e}, null,
-            Shader.TileMode.CLAMP));
+    fill.setColor(0x80ff8fab);
     for (int side = -1; side <= 1; side += 2) {
       c.save();
       c.translate(side * r * .55f, r * .17f);
-      oval.set(-r * .15f, -r * .09f, r * .15f, r * .09f);
+      oval.set(-r * .12f, -r * .07f, r * .12f, r * .07f);
       c.drawOval(oval, fill);
       c.restore();
     }
-    fill.setShader(null);
 
     // --- Mouth ---
     boolean talking = motion && t < talkUntil;
@@ -395,21 +352,16 @@ final class Mascot extends View {
       return;
     }
     // sclera with soft shading
-    fill.setShader(
-        new RadialGradient(x - rx * .3f, y - ry * .4f, ry * 1.4f, 0xffffffff, 0xffd9e3d4,
-            Shader.TileMode.CLAMP));
+    fill.setColor(0xffffffff);
     c.drawOval(oval, fill);
-    fill.setShader(null);
     c.save();
     tmp.reset();
     tmp.addOval(oval, Path.Direction.CW);
     c.clipPath(tmp);
     // pupil with a hint of iris colour
     float px = x + gx * rx * .32f, py = y + gy * ry * .25f + ry * .08f, pr = rx * .62f;
-    fill.setShader(
-        new RadialGradient(px, py + pr * .3f, pr, 0xff3d3524, INK, Shader.TileMode.CLAMP));
+    fill.setColor(INK);
     c.drawCircle(px, py, pr, fill);
-    fill.setShader(null);
     fill.setColor(0xffffffff);
     c.drawCircle(px - pr * .32f, py - pr * .38f, pr * .3f, fill);
     c.drawCircle(px + pr * .35f, py + pr * .3f, pr * .13f, fill);
@@ -422,10 +374,6 @@ final class Mascot extends View {
       c.drawLine(x - rx, lid, x + rx, lid, line);
     }
     c.restore();
-    // outline
-    line.setColor(0x661d5c2b);
-    line.setStrokeWidth(rx * .1f);
-    c.drawOval(oval, line);
   }
 
   private void confetti(Canvas c, float w, float h, long t) {

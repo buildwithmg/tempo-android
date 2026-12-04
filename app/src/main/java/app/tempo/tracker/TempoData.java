@@ -142,6 +142,14 @@ final class TempoData extends SQLiteOpenHelper {
     }
   }
 
+  /** Re-reads state saved by another component, such as a notification action. */
+  void reload() {
+    try (Cursor r = getReadableDatabase().rawQuery("SELECT json FROM settings WHERE id=1", null)) {
+      if (r.moveToFirst()) state = new JSONObject(r.getString(0));
+    } catch (JSONException ignored) {
+    }
+  }
+
   void save() {
     getWritableDatabase()
         .execSQL("INSERT OR REPLACE INTO settings VALUES(1,?)", new Object[] {state.toString()});

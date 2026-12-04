@@ -148,6 +148,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   protected void onResume() {
     super.onResume();
     visible = true;
+    if (ready) data.reload();
     syncSound();
     sound.setVisible(true);
     if (ready) {
@@ -271,6 +272,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     }
     handler.removeCallbacks(timer.tick);
     sensors.unregisterListener(this);
+    LiveTimer.cancel(this);
     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     layout();
     if (!page.equals("Today")) {
@@ -487,6 +489,10 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     String mode = a.optString("mode");
     if (mode.equals("timed") || mode.equals("reps")) {
       timer.setup(a, plan);
+      return;
+    }
+    if (mode.equals("time")) {
+      timer.track(a);
       return;
     }
     if (mode.equals("check")) {

@@ -44,7 +44,7 @@ final class ActivityTools {
     LinearLayout f = a.column();
     EditText name = a.input(f, "Activity name", old.optString("name"), false);
     List<String> cats = Arrays.asList("habit", "fitness", "reading", "health"),
-        modes = Arrays.asList("check", "number", "timed", "reps");
+        modes = Arrays.asList("check", "number", "timed", "reps", "time");
     Spinner cat =
         a.choices(
             f,
@@ -55,7 +55,7 @@ final class ActivityTools {
         a.choices(
             f,
             "Logging",
-            Arrays.asList("Check in", "Quantity", "Timed set", "Rep set"),
+            Arrays.asList("Check in", "Quantity", "Timed set (countdown)", "Rep set", "Track time (count up)"),
             modes.indexOf(old.optString("mode")));
     if (existing != null) {
       mode.setEnabled(false);
@@ -66,6 +66,9 @@ final class ActivityTools {
     EditText unit = a.input(units, "Unit (e.g. pages)", old.optString("unit"), false);
     if (existing != null) unit.setEnabled(false);
     EditText goal = a.input(f, "Daily goal", old.optString("goal"), true);
+    TextView goalHint = a.text("For time tracking, the goal is in minutes.", 13, MUTED, false);
+    goalHint.setPadding(a.dp(4), a.dp(6), 0, 0);
+    f.addView(goalHint);
     LinearLayout habits = a.column();
     f.addView(habits);
     EditText
@@ -85,7 +88,12 @@ final class ActivityTools {
     }
     Runnable saveTimer = timerSave;
     select(cat, i -> habits.setVisibility(i == 0 ? View.VISIBLE : View.GONE));
-    select(mode, i -> units.setVisibility(i == 1 ? View.VISIBLE : View.GONE));
+    select(
+        mode,
+        i -> {
+          units.setVisibility(i == 1 ? View.VISIBLE : View.GONE);
+          goalHint.setVisibility(i == 4 ? View.VISIBLE : View.GONE);
+        });
     a.form(
         existing == null ? "New activity" : "Edit activity",
         f,
@@ -97,7 +105,9 @@ final class ActivityTools {
               u =
                   m.equals("number")
                       ? a.val(unit)
-                      : m.equals("reps") ? "reps" : m.equals("timed") ? "sec" : "check-in";
+                      : m.equals("reps")
+                      ? "reps"
+                      : m.equals("timed") ? "sec" : m.equals("time") ? "min" : "check-in";
           if (u.isEmpty()) throw new IllegalArgumentException("Enter a unit");
           int g = a.value(goal, 1, 99999);
           put(old, "name", title);
@@ -130,22 +140,36 @@ final class ActivityTools {
   }
 
   void timers() {
-    for (JSONObject it : active())
-      if (Arrays.asList("timed", "reps").contains(it.optString("mode"))) {
-        LinearLayout c = a.card(a.body);
-        a.label(c, it.optString("name"), 20, TEXT);
-        int[] p = a.timer.prefs(it);
-        a.label(
-            c,
-            p[1] + " × " + (it.optString("id").equals("focus") ? p[0] / 60 + " min" : p[0] + " sec")
-                + " · rest " + (it.optString("id").equals("focus") ? p[2] / 60 + " min" : p[2] + " sec"),
-            14,
-            MUTED);
-        a.space(c, 8);
+    for (JSONObject it : active()) {
+      String mode = it.optString("mode");
+      if (!Arrays.asList("timed", "reps", "time").contains(mode)) continue;
+      LinearLayout c = a.card(a.body);
+      a.label(c, it.optString("name"), 20, TEXT);
+      if (mode.equals("time")) {
+        a.label(c, "Counts up · goal " + it.optInt("goal", 1) + " min a day", 14, MUTED);
+        a.space(c, 10);
         LinearLayout actions = a.row(c);
-        a.btn(actions, "Start", true, () -> a.timer.setup(it, null));
-        a.btn(actions, "Adjust", false, () -> a.timer.configure(it, null));
+        Button go = a.action("Start tracking", true, () -> a.timer.track(it));
+        actions.addView(go, new LinearLayout.LayoutParams(0, a.dp(48), 1));
+        continue;
       }
+      int[] p = a.timer.prefs(it);
+      a.label(
+          c,
+          p[1] + " × " + (it.optString("id").equals("focus") ? p[0] / 60 + " min" : p[0] + " sec")
+              + " · rest " + (it.optString("id").equals("focus") ? p[2] / 60 + " min" : p[2] + " sec"),
+          14,
+          MUTED);
+      a.space(c, 10);
+      LinearLayout actions = a.row(c);
+      Button start = a.action("Start", true, () -> a.timer.setup(it, null));
+      Button adjust = a.action("Adjust", false, () -> a.timer.configure(it, null));
+      adjust.setBackground(a.surface(BG, 24));
+      actions.addView(start, new LinearLayout.LayoutParams(0, a.dp(48), 2));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(48), 1);
+      lp.setMarginStart(a.dp(10));
+      actions.addView(adjust, lp);
+    }
   }
 
   void plans() {

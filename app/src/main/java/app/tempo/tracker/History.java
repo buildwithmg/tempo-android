@@ -178,6 +178,7 @@ final class History {
           a.anchor = e;
           a.render();
         });
+    timeSpent(a, s, e, prev);
     List<JSONObject> logs = a.data.logs(s, e, a.metric), past = a.data.logs(prev, s, a.metric);
     Map<String, Integer> sums = a.data.totals(a.metric);
     int total = 0, best = 0, before = 0, oldBest = 0;
@@ -243,6 +244,70 @@ final class History {
         TEXT);
     a.section("Entries");
     a.history(logs);
+  }
+
+  static String hm(int minutes) {
+    return minutes >= 60
+        ? minutes / 60 + " h" + (minutes % 60 > 0 ? " " + minutes % 60 + " m" : "")
+        : minutes + " min";
+  }
+
+  /** Where the time went in this period, for every activity measured in minutes or seconds. */
+  static void timeSpent(MainActivity a, String s, String e, String prev) {
+    Map<String, Integer> now = new HashMap<>(), before = new HashMap<>();
+    List<JSONObject> items = new ArrayList<>(a.data.items());
+    items.add(focus());
+    Map<String, JSONObject> byId = new HashMap<>();
+    for (JSONObject it : items)
+      if (it.optString("unit").equals("min") || it.optString("unit").equals("sec"))
+        byId.put(it.optString("id"), it);
+    for (JSONObject l : a.data.logs(s, e, null)) {
+      JSONObject it = byId.get(l.optString("id"));
+      if (it != null) now.merge(it.optString("id"), l.optInt("v"), Integer::sum);
+    }
+    for (JSONObject l : a.data.logs(prev, s, null)) {
+      JSONObject it = byId.get(l.optString("id"));
+      if (it != null) before.merge(it.optString("id"), l.optInt("v"), Integer::sum);
+    }
+    List<String[]> rows = new ArrayList<>();
+    int total = 0, totalBefore = 0, max = 1;
+    for (Map.Entry<String, JSONObject> en : byId.entrySet()) {
+      boolean sec = en.getValue().optString("unit").equals("sec");
+      int m = now.getOrDefault(en.getKey(), 0), b = before.getOrDefault(en.getKey(), 0);
+      if (sec) {
+        m = Math.round(m / 60f);
+        b = Math.round(b / 60f);
+      }
+      total += m;
+      totalBefore += b;
+      if (m > 0) {
+        rows.add(new String[] {en.getValue().optString("name"), "" + m});
+        max = Math.max(max, m);
+      }
+    }
+    Collections.sort(rows, (x, y) -> Integer.parseInt(y[1]) - Integer.parseInt(x[1]));
+    a.space(a.body, 16);
+    LinearLayout card = a.card(a.body);
+    TextView title = a.label(card, "Time spent", 18, TEXT);
+    title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+    a.label(card, hm(total), 28, GREEN);
+    int delta = total - totalBefore;
+    a.label(
+        card,
+        totalBefore == 0 && total == 0
+            ? "Start a time-tracked activity to see where your hours go."
+            : (delta == 0 ? "Same as" : (delta > 0 ? "+" : "−") + hm(Math.abs(delta)) + " vs")
+                + " the previous " + (a.period.equals("Daily") ? "day" : a.period.equals("Weekly") ? "week" : "month"),
+        14,
+        MUTED);
+    for (String[] r : rows) {
+      a.space(card, 12);
+      LinearLayout line = a.row(card);
+      a.flex(line, a.text(r[0], 15, TEXT, false));
+      line.addView(a.text(hm(Integer.parseInt(r[1])), 15, TEXT, true));
+      a.space(card, 6);
+      a.meter(card, Integer.parseInt(r[1]), max, GREEN);
+    }
   }
 
   static String change(int delta, List<JSONObject> before, List<JSONObject> now, String unit) {
