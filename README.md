@@ -6,6 +6,10 @@ Tempo is a native, offline Android tracker for habits, fitness, reading, hydrati
 
 Create a habit with an identity, an existing routine as its cue, a two-minute starting step, and a reward. Open **Habit details** to see the current streak, best streak and number of practice days. A practice day counts once when the daily goal is reached. A missed day breaks the streak and preserves earned practice days. At 66 practice days, the average time a new habit takes to become automatic, you can graduate the habit to retire its daily goal and direct reminders. Its history stays in Calendar and Insights. Settings lets you track a graduated habit again.
 
+## Your buddy
+
+A shaded green buddy lives on Today. It waves when nothing is done yet, hops as you make progress, cheers with confetti when every goal is complete, sparkles when a workout unlocks and gets sleepy on quiet days. Tap it for a new pep talk built from your streaks, your next habit and its two-minute starting step. It also pops up to celebrate each logged activity.
+
 ## Routines and the workout library
 
 Group exercises into a routine and show it on Today as one daily habit. Tapping it starts the first unfinished exercise and carries on through the rest. The workout library unlocks tougher routines at 7, 21, 45 and 66 practice days. Every card shows its progress toward 66 practice days, the point where a habit becomes automatic.
@@ -22,4 +26,3 @@ Install through Obtainium using the GitHub repository URL or install the APK fro
 
 Set ANDROID_HOME to a local SDK with platform 34 and Build Tools 34.0.0. With JDK 17 run `./gradlew assembleDebug`. The APK is under app/build/outputs/apk/debug. Distributed builds use the project's existing sideload signing identity.
 
-The twelve offline celebration animations are resized Animated Noto Emoji by Google, licensed under CC BY 4.0. Details are in app/src/main/assets/motion/CREDITS.txt.

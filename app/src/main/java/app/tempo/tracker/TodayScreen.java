@@ -203,49 +203,51 @@ final class TodayScreen {
     }
   }
 
-  /** Mascot with a handwritten speech bubble beside it. */
+  int line;
+
+  /** Mascot with a handwritten speech bubble beside it. Tap the buddy for a new pep talk. */
   void buddy(LinearLayout page) {
-    boolean motion =
-        a.data.state.optBoolean("motion", true)
-            && Settings.Global.getFloat(a.getContentResolver(), "animator_duration_scale", 1) > 0;
+    boolean motion = motion();
     boolean allDone = active > 0 && complete == active;
     Library.Routine unlocked = day.equals(today) ? Library.fresh(a.data, false) : null;
-    FrameLayout scene = new FrameLayout(a);
-    page.addView(scene, -1, a.dp(150));
-    Mascot mascot = new Mascot(a, !future && (allDone || complete > 0 || unlocked != null), motion);
-    mascot.setContentDescription("Daily momentum");
-    mascot.setOnClickListener(v -> momentum());
-    scene.addView(
-        mascot, new FrameLayout.LayoutParams(a.dp(126), a.dp(126), Gravity.BOTTOM | Gravity.START));
-    String dayName = format(day, "EEEE");
-    String note =
+    Mascot.Mood mood =
         unlocked != null
-            ? "New workout unlocked: " + unlocked.name + "! Tap here to see it."
-            : future
-                ? dayName + " is coming up. Plan your first tiny step."
-                : past
-                    ? (allDone
-                        ? "You nailed every goal on " + dayName + "!"
-                        : dayName + ": " + complete + " of " + active + " done. Tap one to fill it in.")
-                    : allDone
-                        ? "Good job! Every goal is done today."
-                        : complete > 0
-                            ? complete + " down, " + (active - complete) + " to go. Keep it rolling!"
-                            : Rewards.daily(today).split("\\. ")[0] + ".";
-    TextView bubble = a.scribble(note, 14, TEXT);
+            ? Mascot.Mood.PROUD
+            : future || (past && complete == 0)
+                ? Mascot.Mood.SLEEPY
+                : allDone ? Mascot.Mood.CHEER : complete > 0 ? Mascot.Mood.HAPPY : Mascot.Mood.WAVE;
+    FrameLayout scene = new FrameLayout(a);
+    scene.setClipChildren(false);
+    page.addView(scene, -1, a.dp(176));
+    Mascot mascot = new Mascot(a, mood, motion);
+    mascot.setContentDescription("Your Tempo buddy. Tap for encouragement.");
+    scene.addView(
+        mascot, new FrameLayout.LayoutParams(a.dp(150), a.dp(170), Gravity.BOTTOM | Gravity.START));
+    List<String> lines = pep(unlocked, allDone);
+    TextView bubble = a.scribble(lines.get(0), 14, TEXT);
     bubble.setGravity(Gravity.CENTER_VERTICAL);
     int tail = a.dp(14);
     bubble.setPadding(tail + a.dp(16), a.dp(14), a.dp(16), a.dp(14));
     bubble.setBackground(new Bubble(a.dp(22), tail, CARD));
     bubble.setMaxLines(4);
     bubble.setEllipsize(TextUtils.TruncateAt.END);
-    if (unlocked != null) bubble.setOnClickListener(v -> a.go("Plans"));
-    else bubble.setOnClickListener(v -> momentum());
+    bubble.setOnClickListener(v -> {
+      if (unlocked != null) a.go("Plans");
+      else momentum();
+    });
     FrameLayout.LayoutParams lp =
         new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL | Gravity.START);
-    lp.setMargins(a.dp(116), 0, 0, a.dp(14));
+    lp.setMargins(a.dp(138), 0, 0, a.dp(30));
     scene.addView(bubble, lp);
+    mascot.setOnClickListener(
+        v -> {
+          mascot.react();
+          a.chime();
+          line = (line + 1) % lines.size();
+          say(bubble, lines.get(line), motion);
+        });
     if (motion) {
+      mascot.talk(1600);
       bubble.setScaleX(.85f);
       bubble.setScaleY(.85f);
       bubble.setAlpha(0);
@@ -253,6 +255,98 @@ final class TodayScreen {
       bubble.setPivotY(a.dp(40));
       bubble.animate().scaleX(1).scaleY(1).alpha(1).setStartDelay(120).setDuration(260).start();
     }
+  }
+
+  boolean motion() {
+    return a.data.state.optBoolean("motion", true)
+        && Settings.Global.getFloat(a.getContentResolver(), "animator_duration_scale", 1) > 0;
+  }
+
+  void say(TextView bubble, String text, boolean motion) {
+    if (!motion) {
+      bubble.setText(text.toUpperCase(Locale.getDefault()));
+      return;
+    }
+    bubble.animate().cancel();
+    bubble
+        .animate()
+        .scaleX(.9f)
+        .scaleY(.9f)
+        .alpha(0)
+        .setStartDelay(0)
+        .setDuration(110)
+        .withEndAction(
+            () -> {
+              bubble.setText(text.toUpperCase(Locale.getDefault()));
+              bubble.animate().scaleX(1).scaleY(1).alpha(1).setDuration(180).start();
+            })
+        .start();
+    bubble.announceForAccessibility(text);
+  }
+
+  /** What the buddy says: first line fits the moment, the rest rotate on each tap. */
+  List<String> pep(Library.Routine unlocked, boolean allDone) {
+    List<String> out = new ArrayList<>();
+    String dayName = format(day, "EEEE");
+    JSONObject next = null;
+    int streak = 0;
+    String streakName = "";
+    for (JSONObject item : a.data.items()) {
+      if (item.optBoolean("graduated")) continue;
+      if (next == null && !done(item)) next = item;
+      Map<String, Integer> history = new HashMap<>();
+      for (String d : Library.goalDays(a.data, item)) history.put(d, 1);
+      int run = new Progress(history, 1, today).current;
+      if (run > streak) {
+        streak = run;
+        streakName = item.optString("name");
+      }
+    }
+    int left = active - complete;
+    int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+    if (unlocked != null) {
+      out.add("New workout unlocked: " + unlocked.name + "! Tap here to see it.");
+      out.add("You earned this one. Ready to level up?");
+    } else if (future) {
+      out.add(dayName + " is coming up. Plan your first tiny step.");
+      out.add("Decide now when and where you'll start. Future you will thank you!");
+      out.add("I'm saving my energy for " + dayName + ". Zzz…");
+    } else if (past) {
+      if (allDone) out.add("You nailed every goal on " + dayName + "! Legend.");
+      else if (complete == 0)
+        out.add(dayName + " was quiet. Did you do something? Tap a habit to fill it in.");
+      else out.add(dayName + ": " + complete + " of " + active + " done. Tap one to fill it in.");
+      out.add("Missing one day is fine. Never miss twice!");
+    } else if (allDone) {
+      out.add("Good job! Every goal is done today. I'm so proud of you!");
+      out.add("That's a perfect day. Do a little victory dance!");
+      out.add("You're becoming the kind of person who shows up.");
+      if (streak > 1) out.add(streak + " days in a row on " + streakName + ". Unstoppable!");
+      out.add("Rest up. Tomorrow we go again!");
+    } else {
+      if (complete > 0) out.add(complete + " down, " + left + " to go. Keep it rolling!");
+      else if (hour < 12) out.add("Good morning! Let's grab an easy win first.");
+      else if (hour >= 19) out.add("There's still time today. Just one small win?");
+      else out.add("Hey! Ready for a quick win? I believe in you!");
+      if (next != null) {
+        String tiny = next.optString("tiny");
+        out.add(
+            tiny.isEmpty()
+                ? "How about " + next.optString("name") + " next? Just start, I'll cheer!"
+                : "Next up: " + next.optString("name") + ". Just " + lower(tiny) + ".");
+      }
+      if (streak > 1)
+        out.add("Your " + streakName + " streak is " + streak + " days. Don't break the chain!");
+      out.add("Two minutes is all it takes to get going.");
+      out.add("Every rep is a vote for who you want to be.");
+      out.add("Small steps every day add up to big changes!");
+      out.add(Rewards.daily(today));
+    }
+    return out;
+  }
+
+  static String lower(String s) {
+    return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
   }
 
   void chips(LinearLayout page) {
@@ -501,7 +595,11 @@ final class TodayScreen {
     LinearLayout content = sheet.content;
     content.setGravity(Gravity.CENTER_HORIZONTAL);
     a.space(content, 8);
-    content.addView(Rewards.dailySprite(a), a.dp(70), a.dp(70));
+    boolean allDone = active > 0 && complete == active;
+    content.addView(
+        new Mascot(a, allDone ? Mascot.Mood.CHEER : complete > 0 ? Mascot.Mood.HAPPY : Mascot.Mood.WAVE, motion()),
+        a.dp(120),
+        a.dp(130));
     a.space(content, 8);
     TextView total = a.label(content, complete + " of " + active + " goals complete", 22, TEXT);
     total.setGravity(Gravity.CENTER);

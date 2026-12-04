@@ -9,10 +9,6 @@ import java.io.*;
 import java.util.*;
 
 final class Rewards {
-  private static final String[] GIF = {
-    "1f331", "2728", "1f49a", "1f44f", "1f31f", "1f64c", "1f4aa", "1f604", "1f525", "1f3af",
-    "1f38a", "1f389"
-  };
   private static final String[] START = {
     "Make room for a small win.",
     "Begin with the easiest version.",
@@ -72,14 +68,6 @@ final class Rewards {
     return START[Math.floorMod(n, START.length)] + " " + END[Math.floorMod(n, END.length)];
   }
 
-  static Sprite dailySprite(MainActivity a) {
-    int day = dayIndex(TempoData.today());
-    boolean motion =
-        a.data.state.optBoolean("motion", true)
-            && Settings.Global.getFloat(a.getContentResolver(), "animator_duration_scale", 1) > 0;
-    return new Sprite(a, GIF[Math.floorMod(day, GIF.length)], motion);
-  }
-
   static void show(MainActivity a, String title, String message, boolean milestone) {
     if (a.reward != null && a.reward.getParent() instanceof ViewGroup)
       ((ViewGroup) a.reward.getParent()).removeView(a.reward);
@@ -89,12 +77,12 @@ final class Rewards {
     a.pad(box, 12, 8);
     box.setBackground(a.surface(0xfffdfdf1, 26));
     box.setElevation(a.dp(8));
-    int seed = dayIndex(TempoData.today());
     boolean motion =
         a.data.state.optBoolean("motion", true)
             && Settings.Global.getFloat(a.getContentResolver(), "animator_duration_scale", 1) > 0;
-    String file = GIF[milestone ? 11 : Math.floorMod(seed + a.rewardCount++, GIF.length)];
-    box.addView(new Sprite(a, file, motion), a.dp(56), a.dp(56));
+    Mascot buddy = new Mascot(a, milestone ? Mascot.Mood.CHEER : Mascot.Mood.HAPPY, motion);
+    box.addView(buddy, a.dp(64), a.dp(70));
+    if (motion) buddy.postDelayed(buddy::react, 200);
     LinearLayout copy = a.column();
     a.flex(box, copy);
     copy.setPadding(a.dp(10), 0, 0, 0);
@@ -114,34 +102,5 @@ final class Rewards {
           if (box.getParent() instanceof ViewGroup) ((ViewGroup) box.getParent()).removeView(box);
         },
         3300);
-  }
-
-  static class Sprite extends View {
-    Movie movie;
-    long start = SystemClock.uptimeMillis();
-    boolean animate;
-
-    Sprite(MainActivity a, String file, boolean animate) {
-      super(a);
-      this.animate = animate;
-      setLayerType(LAYER_TYPE_SOFTWARE, null);
-      try (InputStream in = a.getAssets().open("motion/" + file + ".gif")) {
-        movie = Movie.decodeStream(in);
-      } catch (IOException ignored) {
-      }
-    }
-
-    protected void onDraw(Canvas c) {
-      if (movie == null) return;
-      int duration = Math.max(1, movie.duration());
-      movie.setTime(animate ? (int) ((SystemClock.uptimeMillis() - start) % duration) : 0);
-      float scale =
-          Math.min((float) getWidth() / movie.width(), (float) getHeight() / movie.height());
-      c.save();
-      c.scale(scale, scale);
-      movie.draw(c, 0, 0);
-      c.restore();
-      if (animate && SystemClock.uptimeMillis() - start < duration) postInvalidateDelayed(50);
-    }
   }
 }

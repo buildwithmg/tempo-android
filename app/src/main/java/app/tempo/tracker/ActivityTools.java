@@ -503,12 +503,6 @@ final class ActivityTools {
                     a.render();
                   }));
     }
-    a.section("Motion credits");
-    a.label(
-        a.body,
-        "Animated Noto Emoji by Google · CC BY 4.0 · resized for offline playback.",
-        14,
-        MUTED);
   }
 
   List<JSONObject> reminders() {
