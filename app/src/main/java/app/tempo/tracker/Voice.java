@@ -15,8 +15,8 @@ import java.util.*;
  */
 final class Voice {
   private static final String[] CHEERS = {
-    "You've got this!", "Let's go! I'm right here with you.", "I believe in you!",
-    "Woohoo! Keep it rolling!"
+    "You've got this!", "Let's go! I'm right here with you!", "I believe in you!",
+    "Woohoo! Keep it rolling!", "Yes! You're on fire!"
   };
   private final Context context;
   private final Sound sound;

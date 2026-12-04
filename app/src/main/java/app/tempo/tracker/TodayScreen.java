@@ -347,18 +347,18 @@ final class TodayScreen {
       else if (complete == 0)
         out.add(dayName + " was quiet. Did you do something? Tap a habit to fill it in.");
       else out.add(dayName + ": " + complete + " of " + active + " done. Tap one to fill it in.");
-      out.add("Missing one day is fine. Never miss twice!");
+      out.add("Missing one day is totally fine! Just never miss twice!");
     } else if (allDone) {
-      out.add("Good job! Every goal is done today. I'm so proud of you!");
-      out.add("That's a perfect day. Do a little victory dance!");
-      out.add("You're becoming the kind of person who shows up.");
+      out.add("Amazing! Every goal is done today! I'm so proud of you!");
+      out.add("That's a perfect day! Time for a victory dance!");
+      out.add("Look at you! You're becoming someone who shows up!");
       if (streak > 1) out.add(streak + " days in a row on " + streakName + ". Unstoppable!");
       out.add("Rest up. Tomorrow we go again!");
     } else {
       if (complete > 0) out.add(complete + " down, " + left + " to go. Keep it rolling!");
       else if (hour < 5) out.add("Still up? One tiny win, then off to bed!");
-      else if (hour < 12) out.add("Good morning! Let's grab an easy win first.");
-      else if (hour >= 19) out.add("There's still time today. Just one small win?");
+      else if (hour < 12) out.add("Good morning, superstar! Let's grab an easy win first!");
+      else if (hour >= 19) out.add("There's still time today! How about one quick win?");
       else out.add("Hey! Ready for a quick win? I believe in you!");
       if (next != null) {
         String tiny = next.optString("tiny");
@@ -369,8 +369,8 @@ final class TodayScreen {
       }
       if (streak > 1)
         out.add("Your " + streakName + " streak is " + streak + " days. Don't break the chain!");
-      out.add("Two minutes is all it takes to get going.");
-      out.add("Every rep is a vote for who you want to be.");
+      out.add("Just two minutes! That's all it takes to get going!");
+      out.add("Every rep is a vote for who you want to be!");
       out.add("Small steps every day add up to big changes!");
       out.add(Rewards.daily(today));
     }

@@ -75,7 +75,15 @@ public final class LiveTimer extends BroadcastReceiver {
             .setSortKey("0")
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE));
-    if (phase.equals("track")) {
+    if (phase.equals("ready")) {
+      long go = t.optLong("start") + 1000L * t.optInt("readyFor", 5);
+      b.setContentTitle("Get ready · " + name)
+          .setContentText("track".equals(t.optString("then")) ? "Time tracking starts soon" : "Your set starts soon")
+          .setUsesChronometer(true)
+          .setChronometerCountDown(true)
+          .setWhen(go)
+          .setShowWhen(true);
+    } else if (phase.equals("track")) {
       boolean paused = t.has("pausedAt");
       long ms = tracked(t, now);
       b.setContentTitle(name)

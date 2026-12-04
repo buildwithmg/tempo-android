@@ -94,11 +94,41 @@ final class NativeTimer {
             "id", item.optString("id"),
             "day", plan != null && run != null ? run.optString("day") : a.page.equals("Timers") ? today() : a.day,
             "planId", plan,
-            "phase", "track", "start", System.currentTimeMillis(), "away", 0));
+            "phase", "ready", "then", "track", "readyFor", readyFor(item),
+            "start", System.currentTimeMillis(), "away", 0));
     a.data.save();
     a.closeSheet();
     askNotifications();
     screen();
+  }
+
+  /** Seconds to get into position: 10 for exercises, 5 for everything else. */
+  static int readyFor(JSONObject item) {
+    return "fitness".equals(item.optString("cat")) ? 10 : 5;
+  }
+
+  /** Ends the get-ready countdown and starts the real timer from the planned moment. */
+  void begin() {
+    JSONObject t = timer();
+    if (t == null || !"ready".equals(t.optString("phase"))) return;
+    long at = Math.min(System.currentTimeMillis(), t.optLong("start") + 1000L * t.optInt("readyFor"));
+    boolean track = "track".equals(t.optString("then"));
+    put(t, "phase", track ? "track" : "work");
+    put(t, "start", at);
+    if (track) put(t, "away", 0);
+    t.remove("then");
+    t.remove("readyFor");
+    a.data.save();
+    a.fx(Sound.Fx.GO);
+    lastTick = -1;
+    // Say "go", and skip the first regular line so it doesn't talk over it.
+    lastLine = track ? "Love this! This time is all yours." : "Let's go! Strong start, find your rhythm!";
+    String go = track ? "Let's begin! I'll keep count for you!" : "Go! Let's do this!";
+    screen();
+    cheer.setText(go.toUpperCase(Locale.getDefault()));
+    buddy.react();
+    buddy.talk(1300);
+    a.voice.say(go);
   }
 
   void askNotifications() {
@@ -156,7 +186,11 @@ final class NativeTimer {
             "planId",
             plan,
             "phase",
+            "ready",
+            "then",
             "work",
+            "readyFor",
+            readyFor(item),
             "start",
             System.currentTimeMillis(),
             "set",
@@ -234,7 +268,8 @@ final class NativeTimer {
     a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     a.getWindow().getDecorView().setSystemUiVisibility(5894 | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
     String phase = t.optString("phase");
-    boolean tracking = phase.equals("track"), paused = t.has("pausedAt");
+    boolean tracking = phase.equals("track"), paused = t.has("pausedAt"),
+        ready = phase.equals("ready");
     boolean count = !tracking && (phase.equals("count") || overtime(t)), rest = phase.equals("rest");
     drawn = count ? "input" : phase;
     JSONObject item = a.data.find(t.optString("id"));
@@ -260,7 +295,9 @@ final class NativeTimer {
     a.flex(top, titles);
     subtitle =
         a.text(
-            (tracking
+            (ready
+                    ? "GET READY · " + ("track".equals(t.optString("then")) ? "TIME TRACKING" : "SET 1 OF " + total)
+                    : tracking
                     ? (paused ? "PAUSED" : "TRACKING TIME") + " · NO PRESSURE"
                     : rest ? "REST · NEXT SET " + Math.min(total, set + 1) : "SET " + set + " OF " + total)
                 + (t.isNull("planId") ? "" : " · ROUTINE"),
@@ -297,7 +334,10 @@ final class NativeTimer {
 
     // Set progress segments (time tracking shows when it started instead)
     LinearLayout segs = a.row(screen);
-    if (tracking) {
+    if (ready) {
+      TextView soon = a.text("Get into position. Tap the dial to start now.", 15, MainActivity.MUTED, false);
+      segs.addView(soon);
+    } else if (tracking) {
       TextView since =
           a.text(
               "Started at "
@@ -308,7 +348,7 @@ final class NativeTimer {
               false);
       segs.addView(since);
     }
-    for (int i = 1; i <= (tracking ? 0 : total); i++) {
+    for (int i = 1; i <= (tracking || ready ? 0 : total); i++) {
       View seg = new View(a);
       seg.setBackground(
           a.surface(i < set || (i == set && count) ? 0xd91e211c : i == set ? 0x731e211c : 0x261e211c, 4));
@@ -325,13 +365,14 @@ final class NativeTimer {
     area.addView(ring, -1, -1);
     if (phase.equals("work") && !count) ring.setOnClickListener(v -> stop(false));
     if (tracking) ring.setOnClickListener(v -> pause(!paused));
+    if (ready) ring.setOnClickListener(v -> begin());
 
     // Buddy with a live pep line
     LinearLayout buddyRow = a.row(screen);
     buddyRow.setPadding(a.dp(8), a.dp(6), a.dp(16), a.dp(6));
     buddyRow.setBackground(a.surface(0x8cffffff, 24));
     mood =
-        count ? Mascot.Mood.CHEER : tracking && paused ? Mascot.Mood.SLEEPY : rest ? Mascot.Mood.WAVE : Mascot.Mood.HAPPY;
+        count || ready ? Mascot.Mood.CHEER : tracking && paused ? Mascot.Mood.SLEEPY : rest ? Mascot.Mood.WAVE : Mascot.Mood.HAPPY;
     buddy = new Mascot(a, mood, motion);
     buddyRow.addView(buddy, a.dp(60), a.dp(64));
     cheer = a.scribble("", 16, MainActivity.TEXT);
@@ -380,7 +421,9 @@ final class NativeTimer {
     a.space(screen, 14);
 
     // Controls fixed at the bottom
-    if (tracking) {
+    if (ready) {
+      screen.addView(big("Start now", true, this::begin), -1, a.dp(68));
+    } else if (tracking) {
       LinearLayout row = a.row(screen);
       row.addView(
           big(paused ? "Resume" : "Pause", false, () -> pause(!paused)),
@@ -475,26 +518,26 @@ final class NativeTimer {
 
   String pep(String phase, float ratio, long leftSec, boolean over) {
     if (phase.equals("track")) {
-      if (leftSec < 0) return "Taking a break. Resume when you're ready.";
-      if (ratio >= 1) return "Goal reached! Stay as long as you like.";
+      if (leftSec < 0) return "Taking a little break. Jump back in when you're ready!";
+      if (ratio >= 1) return "Yes! Goal reached! Stay as long as you like!";
       long minute = leftSec / 60;
       String[] calm = {
-        "No rush. I'm just keeping count.",
-        "Enjoy this time. It's yours.",
-        "Be fully here. I'll remember the minutes.",
-        "Every minute here is well spent."
+        "Love this! This time is all yours.",
+        "You're in the zone! I'm keeping count.",
+        "Stay with it! I'll remember every minute.",
+        "Every minute here is a win!"
       };
       return calm[(int) (minute / 5 % calm.length)];
     }
-    if (phase.equals("count")) return "Nice set! How many did you do?";
-    if (over) return "Bonus time! Every extra rep counts.";
+    if (phase.equals("count")) return "Woohoo! Nice set! How many did you do?";
+    if (over) return "Bonus time! Every extra rep counts!";
     if (phase.equals("rest"))
-      return leftSec <= 5 ? "Get ready… here we go!" : "Shake it out and breathe deep.";
-    if (leftSec <= 10) return "Final seconds! Push!";
-    if (ratio < .25f) return "Strong start! Find your rhythm.";
-    if (ratio < .5f) return "Keep breathing. You've got this!";
-    if (ratio < .75f) return "Halfway there. Stay with it!";
-    return "Almost there! Don't stop now.";
+      return leftSec <= 5 ? "Get ready! Here we go again!" : "Great work! Shake it out and breathe deep.";
+    if (leftSec <= 10) return "Final seconds! Push, push, push!";
+    if (ratio < .25f) return "Let's go! Strong start, find your rhythm!";
+    if (ratio < .5f) return "Yes! Keep breathing, you've totally got this!";
+    if (ratio < .75f) return "Halfway there! Stay with it, you're doing amazing!";
+    return "Almost there! Don't you dare stop now!";
   }
 
   boolean overtime(JSONObject t) {
@@ -517,6 +560,30 @@ final class NativeTimer {
           JSONObject t = timer();
           if (t == null || !a.visible) return;
           String phase = t.optString("phase");
+          if (phase.equals("ready")) {
+            int total = Math.max(1, t.optInt("readyFor", 5));
+            long gone = System.currentTimeMillis() - t.optLong("start");
+            long leftMs = total * 1000L - gone;
+            if (leftMs <= 0) {
+              begin();
+              return;
+            }
+            long sec = (long) Math.ceil(leftMs / 1000.0);
+            if (sec <= 3 && sec != lastTick) {
+              lastTick = sec;
+              if (!a.voice.speaks()) a.fx(Sound.Fx.TICK);
+            }
+            float ratio = Math.min(1, gone / (total * 1000f));
+            screen.setBackgroundColor(NativeScreen.blend(0xfffff3c4, 0xffffe3a8, ratio));
+            ring.set(ratio, "" + sec, sec == 1 ? "second" : "seconds", "get ready", 0xffd09400);
+            subtitle.setTextColor(0xff8a6200);
+            speak(
+                sec <= 3
+                    ? new String[] {"One!", "Two!", "Three!"}[(int) sec - 1]
+                    : total >= 10 ? "Get ready! Starting in ten seconds!" : "Get ready! Starting in five seconds!");
+            a.handler.postDelayed(this, 100);
+            return;
+          }
           if (phase.equals("track")) {
             JSONObject item = a.data.find(t.optString("id"));
             boolean paused = t.has("pausedAt");
