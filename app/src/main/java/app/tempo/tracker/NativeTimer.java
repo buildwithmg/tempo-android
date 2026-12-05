@@ -375,7 +375,7 @@ final class NativeTimer {
     int ringBox = Math.min(shown, (int) (a.getResources().getDisplayMetrics().heightPixels * .47f));
     FrameLayout area = new FrameLayout(a);
     LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, ringBox);
-    ap.topMargin = a.dp(18);
+    ap.topMargin = a.dp(12);
     screen.addView(area, ap);
     ring = new TimerRing(a);
     area.addView(ring, -1, -1);
@@ -389,14 +389,14 @@ final class NativeTimer {
     if (buddy.getParent() instanceof ViewGroup) ((ViewGroup) buddy.getParent()).removeView(buddy);
     FrameLayout yard = new FrameLayout(a);
     LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(-1, 0, 1);
-    yard.setMinimumHeight(a.dp(58));
-    yp.topMargin = a.dp(8);
-    yp.bottomMargin = a.dp(6);
+    yard.setMinimumHeight(a.dp(80));
+    yp.topMargin = a.dp(6);
+    yp.bottomMargin = a.dp(4);
     screen.addView(yard, yp);
     scene = new TimerScene(a);
     yard.addView(scene, -1, -1);
     // The buddy's view reaches above the card so it can hop out of it without being cut off.
-    buddy.extra = a.dp(52);
+    buddy.extra = a.dp(70);
     FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -1);
     bp.topMargin = -buddy.extra;
     yard.addView(buddy, bp);

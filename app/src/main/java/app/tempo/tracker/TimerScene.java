@@ -27,7 +27,7 @@ final class TimerScene extends View {
   }
 
   static float unit(float h) {
-    return Math.min(h, 62 * dens());
+    return Math.min(h, 124 * dens());
   }
 
   static float tentX(float w) {
@@ -144,7 +144,7 @@ final class TimerScene extends View {
   }
 
   private void tent(Canvas c, float x, float g, float h) {
-    float tw = h * .66f, th = h * .52f;
+    float tw = h * .92f, th = h * .5f;
     // shadow
     p.setColor(0x22000000);
     box.set(x - tw * .55f, g - h * .03f, x + tw * .55f, g + h * .05f);
