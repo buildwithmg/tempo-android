@@ -13,8 +13,7 @@ import java.util.Random;
  * moving its mouth with the voice) eases towards a target, so changes always blend.
  */
 final class LiveBuddy extends View implements Voiced {
-  private static final int GREEN = 0xff4fae5c, GREEN_MID = 0xff49a756, GREEN_LOW = 0xff44a051,
-      INK = 0xff1b1f1a;
+  private static final int GREEN = 0xff4fae5c, INK = 0xff1b1f1a;
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Path path = new Path();
   private final RectF box = new RectF();
@@ -39,6 +38,8 @@ final class LiveBuddy extends View implements Voiced {
   private int activity; // 0 stroll, 1 lift at the dumbbells
   private long nextActivity, nextRep;
   private boolean airborne;
+  private float pendingHeight, windup, squashV;
+  private final int[] buddyLocation = new int[2], ringLocation = new int[2];
 
   LiveBuddy(Context c, Mascot.Mood mood, boolean motion) {
     super(c);
@@ -92,12 +93,7 @@ final class LiveBuddy extends View implements Voiced {
 
   private void jump(float height) {
     if (size <= 0) return;
-    float g = 6 * size;
-    vy = -(float) Math.sqrt(2 * g * height * size);
-    airborne = true;
-    // the pieces stay behind for a moment when it takes off, then catch up
-    gapV[0] -= size * .5f;
-    gapV[1] -= size * .8f;
+    pendingHeight = Math.max(pendingHeight, height);
   }
 
   @Override
@@ -135,7 +131,7 @@ final class LiveBuddy extends View implements Voiced {
     float tDot = cheer || proud || sleepy ? 0 : 1;
     float tArc = cheer ? -1 : proud || sleepy ? 1 : 0;
     float tSmile = cheer ? .6f : proud ? .75f : sleepy ? .05f : rest ? .45f : .55f;
-    float tOpen = cheer ? .55f : 0;
+    float tOpen = cheer || mood == Mascot.Mood.HAPPY ? 1 : 0;
     float tHop = cheer ? 1 : proud ? .4f : sleepy || rest ? 0 : .22f;
     float tJoy = cheer ? 1 : proud ? .8f : 0;
     float tBreath = cheer ? 1.4f : sleepy ? 7f : rest ? 5f : 3.2f;
@@ -151,7 +147,6 @@ final class LiveBuddy extends View implements Voiced {
     wander = ease(wander, sleepy ? 0 : cheer ? .8f : 1, dt, 3);
     speak = ease(speak, now < speakUntil ? 1 : 0, dt, 12);
     impulse = Math.max(0, impulse - dt * .7f);
-    sq = ease(sq, 0, dt, 9);
 
     float w = getWidth(), H = size;
     float left = w * .27f, right = w * .74f, mid = w * .5f;
@@ -172,44 +167,58 @@ final class LiveBuddy extends View implements Voiced {
     float k = cheer ? 16 : 9;
     vx += (k * (tx - x) - 2 * (float) Math.sqrt(k) * vx * (cheer ? .8f : 1)) * dt;
     x += vx * dt;
-    // gravity, hops and landings
-    float g = 6 * H;
-    vy += g * dt;
-    y += vy * dt;
-    if (y >= 0) {
-      if (airborne || vy > H * .5f) {
-        sq = Math.min(1, Math.max(sq, vy / (H * 1.6f)));
-        // pieces squash into each other as it lands, then spring back
-        gapV[0] += vy * .25f;
-        gapV[1] += vy * .4f;
-      }
-      airborne = false;
-      y = 0;
-      vy = 0;
-      boolean lifting = activity == 1 && !cheer && !sleepy && !rest && !proud
-          && Math.abs(x - tx) < w * .05f;
+    boolean lifting = activity == 1 && !cheer && !sleepy && !rest && !proud
+        && Math.abs(x - tx) < w * .05f;
+    if (!airborne && pendingHeight == 0) {
       if (lifting && now >= nextRep) {
-        sq = Math.max(sq, .9f);
-        gapV[0] += H * .8f;
-        gapV[1] += H * 1.2f;
+        squashV += 5;
+        gapV[0] += bw * 1.8f;
+        gapV[1] += bw * 2.6f;
         nextRep = now + 750;
-      } else if (now >= nextHop && hopEnergy > .12f && !lifting) {
+      } else if (!lifting && now >= nextHop && hopEnergy > .12f) {
         jump(.045f + .22f * hopEnergy * hopEnergy);
         nextHop = now + (long) ((2200 - 1700 * hopEnergy) * (.7f + random.nextFloat() * .6f));
       }
     }
-    // piece springs: underdamped, so the top one wobbles a little more than the middle one
-    float[] sep = {.3f, .55f};
-    for (int i = 0; i < 2; i++) {
-      float air = Math.min(1, Math.abs(vy) / (H * 1.3f)) * (y < -1 ? 1 : 0);
-      float target = air * sep[i] * bw * 1.1f;
-      float kk = 140, dd = 2 * .38f * (float) Math.sqrt(kk);
-      gapV[i] += (kk * (target - gap[i]) - dd * gapV[i]) * dt;
-      gap[i] = Math.max(-bw * .25f, Math.min(bw * .9f, gap[i] + gapV[i] * dt));
-      float rt = Math.max(-14, Math.min(14, vx / H * 12)) * (i == 0 ? .4f : .9f);
-      float rk = 120, rd = 2 * .4f * (float) Math.sqrt(rk);
-      rotV[i] += (rk * (rt - rot[i]) - rd * rotV[i]) * dt;
-      rot[i] += rotV[i] * dt;
+    // Short physics steps keep the spring timing consistent even on slower frames.
+    int steps = Math.max(1, (int) Math.ceil(dt * 120));
+    float h = dt / steps, gravity = 6 * H;
+    for (int n = 0; n < steps; n++) {
+      float squashTarget = 0;
+      if (airborne) {
+        y += (vy + gravity * h * .5f) * h;
+        vy += gravity * h;
+        if (y >= 0) {
+          squashV += 7 * Math.min(1, vy / (1.6f * H));
+          y = vy = 0;
+          airborne = false;
+        }
+      } else if (pendingHeight > 0) {
+        squashTarget = .85f;
+        windup += h;
+        if (windup >= .12f) {
+          // Reserve space for the stretched stack and its highest mood decoration.
+          float height = Math.min(pendingHeight * H, Math.max(0, gy() - 4.6f * bw));
+          vy = -(float) Math.sqrt(2 * gravity * height);
+          airborne = height > 0;
+          pendingHeight = windup = 0;
+        }
+      }
+      if (airborne) squashTarget = -.42f * Math.min(1, Math.abs(vy) / H);
+      squashV += (290 * (squashTarget - sq) - 20 * squashV) * h;
+      sq += squashV * h;
+      float air = Math.min(1, -y / (.17f * H));
+      for (int i = 0; i < 2; i++) {
+        // Each gap is relative to the piece below. The head follows a little later.
+        float target = bw * air * (i == 0 ? .42f : .38f);
+        float stiffness = i == 0 ? 230 : 185;
+        gapV[i] += (stiffness * (target - gap[i]) - 14 * gapV[i]) * h;
+        gap[i] += gapV[i] * h;
+        float turn = Math.max(-1, Math.min(1, vx / H));
+        float tilt = (turn + air * .5f) * (i == 0 ? -5 : 5);
+        rotV[i] += (120 * (tilt - rot[i]) - 13 * rotV[i]) * h;
+        rot[i] += rotV[i] * h;
+      }
     }
     // blinking and glancing at the progress dot
     if (now >= nextBlink) {
@@ -218,7 +227,7 @@ final class LiveBuddy extends View implements Voiced {
     }
     float dotX = x, dotY = -H * 1.5f;
     if (ring != null && ring.getWidth() > 0) {
-      int[] me = new int[2], rg = new int[2];
+      int[] me = buddyLocation, rg = ringLocation;
       getLocationInWindow(me);
       ring.getLocationInWindow(rg);
       double a = Math.toRadians(-90 + 360 * progress);
@@ -261,8 +270,7 @@ final class LiveBuddy extends View implements Voiced {
     float lean = Math.max(-8, Math.min(8, vx / size * 14)) + (float) Math.sin(t * 1.3) * 1.2f * (1 - droop);
     float breathe = (float) (.5 + .5 * Math.sin(t * 2 * Math.PI / Math.max(.8, breath)));
     float rise = B * (.03f + .03f * (1 - droop)) * breathe;
-    float stretch = Math.max(0, -vy) / (size * 5f);
-    float sx = 1 + sq * .14f - stretch * .5f, sy = 1 - sq * .16f + stretch;
+    float sx = 1 + sq * .12f, sy = 1 / sx;
     float tiltTop = (float) Math.sin(t * 1.1) * 2.5f * (1 - droop) - droop * 9;
     // soft shadow stays on the ground while the buddy hops
     float lift = Math.min(1, -y / (size * .35f));
@@ -270,21 +278,21 @@ final class LiveBuddy extends View implements Voiced {
     box.set(feetX - B * .6f * (1 - .35f * lift), feetY - y - B * .07f, feetX + B * .6f * (1 - .35f * lift), feetY - y + B * .09f);
     c.drawOval(box, fill);
 
-    float hb = B * .58f, ht = B * .74f, sp = B * .04f;
-    float midY = -hb - sp - hb / 2 - gap[0] - rise * .5f;
-    float topY = -hb - sp - hb - sp - ht / 2 - gap[1] - rise;
+    // happy.json uses three 271-by-163 capsules, with resting centre spacings of 89 and 105.
+    float pieceH = B * (163f / 271), bottomY = -pieceH / 2;
+    float midY = bottomY - B * (89f / 271) - gap[0] - rise * .5f;
+    float topY = midY - B * (105f / 271) - gap[1] - rise * .5f;
     c.save();
     c.translate(feetX, feetY);
     c.rotate(lean);
     c.scale(sx, sy);
-    pill(c, 0, -hb / 2, B, hb, 0, GREEN_LOW);
-    pill(c, 0, midY, B, hb, rot[0] - tiltTop * .3f, GREEN_MID);
+    pill(c, 0, bottomY, B, pieceH, 0, GREEN);
+    pill(c, 0, midY, B, pieceH, rot[0] - tiltTop * .3f, GREEN);
     // the face is part of the top piece and moves with it
     c.save();
     c.translate(0, topY);
     c.rotate(tiltTop + rot[1]);
-    pill(c, 0, 0, B, ht, 0, GREEN);
-    c.translate(0, -ht * .02f);
+    pill(c, 0, 0, B, pieceH, 0, GREEN);
     face(c, B, now);
     c.restore();
     c.translate(0, topY);
@@ -294,7 +302,7 @@ final class LiveBuddy extends View implements Voiced {
     // area that reacts to taps
     tapX0 = feetX - B * .8f;
     tapX1 = feetX + B * .8f;
-    tapY0 = feetY - B * 2.4f;
+    tapY0 = feetY + (topY - pieceH * .65f) * sy;
     tapY1 = feetY;
     if (motion) postInvalidateOnAnimation();
   }
@@ -305,55 +313,64 @@ final class LiveBuddy extends View implements Voiced {
     c.rotate(deg);
     fill.setColor(color);
     box.set(-w / 2, -h / 2, w / 2, h / 2);
-    c.drawRoundRect(box, h / 2, h / 2, fill);
+    c.drawRoundRect(box, .883321f * h / 2, h / 2, fill);
     c.restore();
   }
 
   private void face(Canvas c, float B, long now) {
-    float ex = B * .21f, ey = -B * .05f;
-    float lookDx = lookX * B * .045f, lookDy = lookY * B * .03f;
+    // Use the face layer's own units. Centre its expression within the moving head.
+    float scale = B * .361266f / 271;
+    c.save();
+    c.scale(scale, scale);
+    c.translate(-164, -80);
+    float blink = now < blinkUntil
+        ? (float) Math.sin(Math.PI * (blinkUntil - now) / 130) : 0;
     line.setColor(INK);
-    line.setStrokeWidth(B * .06f);
-    boolean blink = now < blinkUntil;
-    // open eyes (a small vertical dash) fade into closed or happy arcs
-    float dotAlpha = Math.max(0, dot);
-    if (dotAlpha > .02f) {
-      line.setAlpha((int) (255 * dotAlpha));
-      float len = B * .08f * (blink ? .15f : 1) * (1 - .35f * speak * 0);
-      for (int s = -1; s <= 1; s += 2) {
-        float px = s * ex + lookDx, py = ey + lookDy;
-        c.drawLine(px, py - len / 2, px, py + len / 2, line);
+    for (int side = -1; side <= 1; side += 2) {
+      float ex = 171.5f + side * 78.5f + 16 * lookX * dot;
+      float ey = 25 + 12 * lookY * dot;
+      if (dot > .01f) {
+        fill.setColor(INK);
+        fill.setAlpha(Math.round(255 * dot));
+        float halfH = 26 - 22 * blink;
+        box.set(ex - 15, ey - halfH, ex + 15, ey + halfH);
+        c.drawRoundRect(box, 15, 15, fill);
       }
-    }
-    float arcAlpha = 1 - dotAlpha;
-    if (arcAlpha > .02f) {
-      line.setAlpha((int) (255 * arcAlpha));
-      line.setStrokeWidth(B * .065f);
-      float depth = arc * B * .055f;
-      for (int s = -1; s <= 1; s += 2) {
-        float px = s * ex + lookDx * .4f, py = ey + B * .02f;
-        path.reset();
-        path.moveTo(px - B * .075f, py);
-        path.quadTo(px, py + depth * 2, px + B * .075f, py);
+      if (dot < .99f) {
+        line.setAlpha(Math.round(255 * (1 - dot)));
+        line.setStrokeWidth(21);
+        float edge = ey - arc * 17, center = ey + arc * 18;
+        path.rewind();
+        path.moveTo(ex - 49, edge);
+        path.cubicTo(ex - 49, edge + 19 * arc, ex - 27, center, ex, center);
+        path.cubicTo(ex + 27, center, ex + 49, edge + 19 * arc, ex + 49, edge);
         c.drawPath(path, line);
       }
     }
-    line.setAlpha(255);
-    // mouth: a smile that can open as it talks
-    float mouthY = B * .1f, mw = B * (.13f + .04f * smile);
-    float talk = speak * (.35f + .65f * (.5f + .5f * (float) Math.sin(t * 15 + Math.sin(t * 3.7) * 2)));
-    float upper = B * (.03f + .09f * smile), od = B * (.14f * open + .17f * talk);
-    line.setStrokeWidth(B * .05f);
-    path.reset();
-    path.moveTo(-mw, mouthY);
-    path.quadTo(0, mouthY + upper * 2, mw, mouthY);
-    if (od > B * .012f) {
-      path.quadTo(0, mouthY + upper * 2 + od * 2, -mw, mouthY);
+    float syllable = .55f + .45f * (float) Math.sin(t * 15 + Math.sin(t * 3.7) * 2);
+    float opening = Math.min(1, open * (1 - speak) + speak * (.25f + .75f * syllable));
+    float halfW = (154 - 94 * droop) * (1 - opening) + 105 * opening;
+    float lip = 71 + 9 * opening + 13 * droop;
+    float curve = (12 + 78 * smile) * (1 - opening);
+    float depth = opening * (85 + 20 * joy);
+    float left = 164 - halfW, right = 164 + halfW;
+    float c1x = 164 - halfW * .63f, c2x = 164 + halfW * .25f;
+    float c1y = lip + curve * .76f, c2y = lip + curve * 1.78f;
+    path.rewind();
+    path.moveTo(left, lip);
+    path.cubicTo(c1x, c1y, c2x, c2y, right, lip);
+    if (opening > 0) {
+      // The lower lip starts on the smile itself, then unfurls as the mouth opens.
+      path.cubicTo(c2x + (right - c2x) * opening, c2y + depth * 1.33f,
+          c1x + (left - c1x) * opening, c1y + depth * 1.33f, left, lip);
       path.close();
       fill.setColor(INK);
       c.drawPath(path, fill);
     }
+    line.setAlpha(255);
+    line.setStrokeWidth(20 - 4 * opening);
     c.drawPath(path, line);
+    c.restore();
   }
 
   private void sparkles(Canvas c, float B) {
