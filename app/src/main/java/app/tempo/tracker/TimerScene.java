@@ -133,7 +133,6 @@ final class TimerScene extends View {
     }
     p.setStyle(Paint.Style.FILL);
     tent(c, tentX(w), g, unit(h));
-    dumbbells(c, dumbX(w), g, unit(h));
     c.restore();
     if (SystemClock.uptimeMillis() - lastBloom() < 600) postInvalidateOnAnimation();
   }

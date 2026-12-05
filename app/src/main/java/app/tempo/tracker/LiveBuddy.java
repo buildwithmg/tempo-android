@@ -158,7 +158,7 @@ final class LiveBuddy extends View implements Voiced {
     else if (now >= nextWander) {
       if (cheer) tx = left + random.nextFloat() * (w * .8f - left);
       else if (now >= nextActivity) {
-        activity = random.nextInt(3) == 0 ? 1 : 0;
+        activity = 0; // no dumbbells any more, it just strolls
         nextActivity = now + 6000 + random.nextInt(5000);
       }
       if (!cheer) tx = activity == 1 ? TimerScene.dumbX(w) - w * .15f : left + random.nextFloat() * (right - left);

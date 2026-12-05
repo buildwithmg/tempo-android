@@ -14,7 +14,7 @@ Opening Tempo shows a short welcome instead of the app icon: the buddy waves, gr
 
 A flat green buddy lives on Today. It waves when nothing is done yet, hops as you make progress, cheers with confetti when every goal is complete, sparkles when a program reaches a new stage and gets sleepy on quiet days. Tap it for a new pep talk built from your streaks, your next habit and its two-minute starting step. It also pops up to celebrate each logged activity.
 
-On the timer screen the dial sits at the top and the buddy lives in a small garden under it: a tent it sleeps or rests in, dumbbells it lifts, grass, and a flower that blooms for each slice of the timer. It is made of three pieces that spring apart when it jumps, with the face on the top piece, and it looks at the dial's progress dot. The dial has tick marks, a glowing head, stars at 25, 50 and 75 % (with a tap of haptics) and digits that pop each second.
+On the timer screen the dial sits at the top and the buddy lives in a small garden under it: a tent it sleeps or rests in, grass, and a flower that blooms for each slice of the timer. It is made of three pieces that spring apart when it jumps, with the face on the top piece, and it looks at the dial's progress dot. The dial has tick marks, a glowing head, stars at 25, 50 and 75 % (with a tap of haptics) and digits that pop each second.
 
 ## Sound
 
