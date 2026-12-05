@@ -12,8 +12,22 @@ import java.util.Random;
  * you work. The buddy itself is drawn on top by {@link LiveBuddy}, using the same measurements.
  */
 final class TimerScene extends View {
+  private static float dens() {
+    return android.content.res.Resources.getSystem().getDisplayMetrics().density;
+  }
+
+  /** The grass line sits a fixed distance above the bottom, so a taller card just adds sky. */
   static float groundY(float h) {
-    return h * .8f;
+    return h - Math.min(h * .28f, 20 * dens());
+  }
+
+  /** How far below the grass line the feet and props stand. */
+  static float footOff(float h) {
+    return Math.min(h * .1f, 7 * dens());
+  }
+
+  static float unit(float h) {
+    return Math.min(h, 62 * dens());
   }
 
   static float tentX(float w) {
@@ -118,8 +132,8 @@ final class TimerScene extends View {
       c.drawLine(bx, by, bx + lean, by - h * .07f, p);
     }
     p.setStyle(Paint.Style.FILL);
-    tent(c, tentX(w), g, h);
-    dumbbells(c, dumbX(w), g, h);
+    tent(c, tentX(w), g, unit(h));
+    dumbbells(c, dumbX(w), g, unit(h));
     c.restore();
     if (SystemClock.uptimeMillis() - lastBloom() < 600) postInvalidateOnAnimation();
   }

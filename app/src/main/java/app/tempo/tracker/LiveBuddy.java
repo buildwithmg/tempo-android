@@ -249,7 +249,7 @@ final class LiveBuddy extends View implements Voiced {
 
   private float gy() {
     float sh = getHeight() - extra;
-    return extra + TimerScene.groundY(sh) + sh * .1f;
+    return extra + TimerScene.groundY(sh) + TimerScene.footOff(sh);
   }
 
   @Override

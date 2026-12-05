@@ -388,7 +388,8 @@ final class NativeTimer {
     if (buddy == null) buddy = new LiveBuddy(a, mood, motion);
     if (buddy.getParent() instanceof ViewGroup) ((ViewGroup) buddy.getParent()).removeView(buddy);
     FrameLayout yard = new FrameLayout(a);
-    LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(-1, a.dp(58));
+    LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(-1, 0, 1);
+    yard.setMinimumHeight(a.dp(58));
     yp.topMargin = a.dp(8);
     yp.bottomMargin = a.dp(6);
     screen.addView(yard, yp);
