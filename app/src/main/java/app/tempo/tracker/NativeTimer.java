@@ -209,6 +209,7 @@ final class NativeTimer {
 
   TimerRing ring;
   LiveBuddy buddy;
+  TimerScene scene;
   TextView cheer;
   Mascot.Mood mood;
 
@@ -245,12 +246,12 @@ final class NativeTimer {
   View stat(String label, String value) {
     LinearLayout c = a.column();
     c.setGravity(Gravity.CENTER);
-    c.setPadding(a.dp(8), a.dp(10), a.dp(8), a.dp(10));
+    c.setPadding(a.dp(8), a.dp(6), a.dp(8), a.dp(6));
     c.setBackground(a.surface(0x8cffffff, 18));
     TextView l = a.text(label, 11, MainActivity.MUTED, true);
     l.setLetterSpacing(.12f);
     l.setGravity(Gravity.CENTER);
-    TextView v = a.text(value, 18, MainActivity.TEXT, true);
+    TextView v = a.text(value, 16, MainActivity.TEXT, true);
     v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
     v.setSingleLine();
     v.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -369,24 +370,37 @@ final class NativeTimer {
       segs.addView(seg, lp);
     }
 
-    // Ring fills the free space
+    // The dial keeps its full size at the top; the buddy's little garden sits underneath it.
+    int shown = a.getResources().getDisplayMetrics().widthPixels - a.dp(40);
+    int ringBox = Math.min(shown, (int) (a.getResources().getDisplayMetrics().heightPixels * .47f));
     FrameLayout area = new FrameLayout(a);
-    area.setPadding(0, a.dp(14), 0, a.dp(14));
-    screen.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
+    screen.addView(area, new LinearLayout.LayoutParams(-1, ringBox));
     ring = new TimerRing(a);
     area.addView(ring, -1, -1);
     if (phase.equals("work") && !count) ring.setOnClickListener(v -> stop(false));
     if (tracking) ring.setOnClickListener(v -> pause(!paused));
     if (ready) ring.setOnClickListener(v -> begin());
 
-    // The buddy lives on top of the ring. One instance is kept for the whole session, so it keeps
-    // moving through the phases instead of restarting.
+    // One buddy instance is kept for the whole session, so it keeps moving through the phases.
     mood = moodFor(phase, 0, 99, false, paused, tracking, count, ready, rest);
     if (buddy == null) buddy = new LiveBuddy(a, mood, motion);
     if (buddy.getParent() instanceof ViewGroup) ((ViewGroup) buddy.getParent()).removeView(buddy);
-    area.addView(buddy, new FrameLayout.LayoutParams(-1, -1));
+    FrameLayout yard = new FrameLayout(a);
+    LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(-1, 0, 1);
+    yp.topMargin = a.dp(6);
+    yp.bottomMargin = a.dp(6);
+    yard.setMinimumHeight(a.dp(70));
+    screen.addView(yard, yp);
+    scene = new TimerScene(a);
+    yard.addView(scene, -1, -1);
+    yard.addView(buddy, new FrameLayout.LayoutParams(-1, -1));
     buddy.setMood(mood);
-    ring.onProgress = buddy::setProgress;
+    buddy.setRing(ring);
+    ring.onSet =
+        (p, color) -> {
+          buddy.setProgress(p);
+          scene.set(p, color);
+        };
     buddy.setOnBuddyTap(
         () -> {
           if (lastLine != null) a.voice.say(lastLine);
@@ -396,7 +410,7 @@ final class NativeTimer {
     cheer.setMaxLines(2);
     cheer.setGravity(Gravity.CENTER);
     if (!a.voice.speaks()) screen.addView(cheer, new LinearLayout.LayoutParams(-1, -2));
-    a.space(screen, 10);
+    a.space(screen, 4);
 
     // Stats
     LinearLayout stats = a.row(screen);
@@ -421,17 +435,17 @@ final class NativeTimer {
       if (i > 0) lp.setMarginStart(a.dp(8));
       stats.addView(chips[i], lp);
     }
-    a.space(screen, 14);
+    a.space(screen, 10);
 
     // Controls fixed at the bottom
     if (ready) {
-      screen.addView(big("Start now", true, this::begin), -1, a.dp(68));
+      screen.addView(big("Start now", true, this::begin), -1, a.dp(58));
     } else if (tracking) {
       LinearLayout row = a.row(screen);
       row.addView(
           big(paused ? "Resume" : "Pause", false, () -> pause(!paused)),
-          new LinearLayout.LayoutParams(0, a.dp(68), 1));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(68), 2);
+          new LinearLayout.LayoutParams(0, a.dp(58), 1));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(58), 2);
       lp.setMarginStart(a.dp(10));
       row.addView(big("Stop & save", true, this::saveTracked), lp);
     } else if (count) {
@@ -456,11 +470,11 @@ final class NativeTimer {
       reps.setTextColor(MainActivity.TEXT);
       reps.setBackground(a.surface(0xccffffff, 34));
       reps.setContentDescription("Reps completed");
-      stepper.addView(minus, new LinearLayout.LayoutParams(a.dp(72), a.dp(68)));
-      LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(0, a.dp(68), 1);
+      stepper.addView(minus, new LinearLayout.LayoutParams(a.dp(72), a.dp(58)));
+      LinearLayout.LayoutParams mid = new LinearLayout.LayoutParams(0, a.dp(58), 1);
       mid.setMargins(a.dp(10), 0, a.dp(10), 0);
       stepper.addView(reps, mid);
-      stepper.addView(plus, new LinearLayout.LayoutParams(a.dp(72), a.dp(68)));
+      stepper.addView(plus, new LinearLayout.LayoutParams(a.dp(72), a.dp(58)));
       a.space(screen, 10);
       screen.addView(
           big(
@@ -474,7 +488,7 @@ final class NativeTimer {
                 }
               }),
           -1,
-          a.dp(68));
+          a.dp(58));
     } else if (rest) {
       LinearLayout row = a.row(screen);
       row.addView(
@@ -485,12 +499,12 @@ final class NativeTimer {
                 put(t, "rest", t.optInt("rest") + 15);
                 a.data.save();
               }),
-          new LinearLayout.LayoutParams(0, a.dp(68), 1));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(68), 2);
+          new LinearLayout.LayoutParams(0, a.dp(58), 1));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, a.dp(58), 2);
       lp.setMarginStart(a.dp(10));
       row.addView(big("Skip rest", true, this::next), lp);
     } else {
-      screen.addView(big("Finish set", true, () -> stop(false)), -1, a.dp(68));
+      screen.addView(big("Finish set", true, () -> stop(false)), -1, a.dp(58));
     }
     screen.setFocusableInTouchMode(true);
     screen.requestFocus();

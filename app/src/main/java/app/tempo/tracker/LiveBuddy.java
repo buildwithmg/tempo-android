@@ -31,6 +31,12 @@ final class LiveBuddy extends View implements Voiced {
   private long last = SystemClock.uptimeMillis(), nextHop, nextWander, nextBlink, blinkUntil, speakUntil;
   private float t, progress, lookX, lookY, size, cx, cy, bw, tapX0, tapX1, tapY0, tapY1;
   private float impulse; // extra joy from taps and events, fades away
+  // The three pieces each have their own spring: vertical gap and tilt for the middle and top ones.
+  private final float[] gap = new float[2], gapV = new float[2], rot = new float[2], rotV = new float[2];
+  private View ring;
+  private int activity; // 0 stroll, 1 lift at the dumbbells
+  private long nextActivity, nextRep;
+  private boolean airborne;
 
   LiveBuddy(Context c, Mascot.Mood mood, boolean motion) {
     super(c);
@@ -40,6 +46,11 @@ final class LiveBuddy extends View implements Voiced {
     line.setStrokeCap(Paint.Cap.ROUND);
     line.setStrokeJoin(Paint.Join.ROUND);
     setWillNotDraw(false);
+  }
+
+  /** The dial the buddy looks at; its progress dot is found from this view's position. */
+  void setRing(View r) {
+    ring = r;
   }
 
   void setOnBuddyTap(Runnable r) {
@@ -81,6 +92,10 @@ final class LiveBuddy extends View implements Voiced {
     if (size <= 0) return;
     float g = 6 * size;
     vy = -(float) Math.sqrt(2 * g * height * size);
+    airborne = true;
+    // the pieces stay behind for a moment when it takes off, then catch up
+    gapV[0] -= size * .5f;
+    gapV[1] -= size * .8f;
   }
 
   @Override
@@ -136,40 +151,83 @@ final class LiveBuddy extends View implements Voiced {
     impulse = Math.max(0, impulse - dt * .7f);
     sq = ease(sq, 0, dt, 9);
 
-    // wandering along the top of the ring
-    if (now >= nextWander) {
-      float range = size * .15f * wander;
-      tx = (random.nextFloat() * 2 - 1) * range;
-      nextWander = now + 2200 + random.nextInt(3200);
+    float w = getWidth(), H = size;
+    float left = w * .27f, right = w * .74f, mid = w * .5f;
+    // where to go depends on the mood: sleep at the tent, rest beside it, show off in the middle,
+    // run around when cheering, and trot or lift weights while working
+    if (sleepy) tx = TimerScene.tentX(w);
+    else if (rest) tx = TimerScene.tentX(w) + w * .17f;
+    else if (proud) tx = mid;
+    else if (now >= nextWander) {
+      if (cheer) tx = left + random.nextFloat() * (w * .8f - left);
+      else if (now >= nextActivity) {
+        activity = random.nextInt(3) == 0 ? 1 : 0;
+        nextActivity = now + 6000 + random.nextInt(5000);
+      }
+      if (!cheer) tx = activity == 1 ? TimerScene.dumbX(w) - w * .15f : left + random.nextFloat() * (right - left);
+      nextWander = now + (cheer ? 1300 + random.nextInt(1200) : 2600 + random.nextInt(2800));
     }
-    float k = 11;
-    vx += (k * (tx - x) - 2 * (float) Math.sqrt(k) * vx) * dt;
+    float k = cheer ? 16 : 9;
+    vx += (k * (tx - x) - 2 * (float) Math.sqrt(k) * vx * (cheer ? .8f : 1)) * dt;
     x += vx * dt;
-    // hopping: small happy hops, big cheers, and little steps while walking
-    float g = 6 * size;
+    // gravity, hops and landings
+    float g = 6 * H;
     vy += g * dt;
     y += vy * dt;
     if (y >= 0) {
-      if (vy > size * .5f) sq = Math.min(1, vy / (size * 1.6f));
+      if (airborne || vy > H * .5f) {
+        sq = Math.min(1, Math.max(sq, vy / (H * 1.6f)));
+        // pieces squash into each other as it lands, then spring back
+        gapV[0] += vy * .25f;
+        gapV[1] += vy * .4f;
+      }
+      airborne = false;
       y = 0;
       vy = 0;
-      if (now >= nextHop && hopEnergy > .12f) {
-        jump(.04f + .1f * hopEnergy);
+      boolean lifting = activity == 1 && !cheer && !sleepy && !rest && !proud
+          && Math.abs(x - tx) < w * .05f;
+      if (lifting && now >= nextRep) {
+        sq = Math.max(sq, .9f);
+        gapV[0] += H * .8f;
+        gapV[1] += H * 1.2f;
+        nextRep = now + 750;
+      } else if (now >= nextHop && hopEnergy > .12f && !lifting) {
+        jump(.045f + .22f * hopEnergy * hopEnergy);
         nextHop = now + (long) ((2200 - 1700 * hopEnergy) * (.7f + random.nextFloat() * .6f));
       }
+    }
+    // piece springs: underdamped, so the top one wobbles a little more than the middle one
+    float[] sep = {.3f, .55f};
+    for (int i = 0; i < 2; i++) {
+      float air = Math.min(1, Math.abs(vy) / (H * 1.3f)) * (y < -1 ? 1 : 0);
+      float target = air * sep[i] * bw * 1.1f;
+      float kk = 140, dd = 2 * .38f * (float) Math.sqrt(kk);
+      gapV[i] += (kk * (target - gap[i]) - dd * gapV[i]) * dt;
+      gap[i] = Math.max(-bw * .25f, Math.min(bw * .9f, gap[i] + gapV[i] * dt));
+      float rt = Math.max(-14, Math.min(14, vx / H * 12)) * (i == 0 ? .4f : .9f);
+      float rk = 120, rd = 2 * .4f * (float) Math.sqrt(rk);
+      rotV[i] += (rk * (rt - rot[i]) - rd * rotV[i]) * dt;
+      rot[i] += rotV[i] * dt;
     }
     // blinking and glancing at the progress dot
     if (now >= nextBlink) {
       blinkUntil = now + 130;
       nextBlink = now + 1800 + random.nextInt(3400);
     }
-    double a = Math.toRadians(-90 + 360 * progress);
-    float dotX = cx + (float) Math.cos(a) * size * .4475f, dotY = cy + (float) Math.sin(a) * size * .4475f;
-    float headX = cx + x, headY = cy - size * .3f;
-    float dx = dotX - headX, dy = dotY - headY, len = Math.max(1, (float) Math.hypot(dx, dy));
+    float dotX = x, dotY = -H * 1.5f;
+    if (ring != null && ring.getWidth() > 0) {
+      int[] me = new int[2], rg = new int[2];
+      getLocationInWindow(me);
+      ring.getLocationInWindow(rg);
+      double a = Math.toRadians(-90 + 360 * progress);
+      float rs = Math.min(ring.getWidth(), ring.getHeight()), rr = rs * .4475f;
+      dotX = rg[0] - me[0] + ring.getWidth() / 2f + (float) Math.cos(a) * rr;
+      dotY = rg[1] - me[1] + ring.getHeight() / 2f + (float) Math.sin(a) * rr;
+    }
+    float dx = dotX - x, dy = dotY - (gy() - bw * 1.7f), len = Math.max(1, (float) Math.hypot(dx, dy));
     // now and then it looks at the digits instead of the dot
     boolean glanceDown = ((int) (t / 3.1f)) % 4 == 3;
-    float lx = glanceDown ? 0 : dx / len, ly = glanceDown ? 1 : dy / len;
+    float lx = glanceDown ? 0 : dx / len, ly = glanceDown ? .6f : dy / len;
     if (sleepy) {
       lx = 0;
       ly = 0;
@@ -178,49 +236,62 @@ final class LiveBuddy extends View implements Voiced {
     lookY = ease(lookY, ly, dt, 5);
   }
 
+  private float gy() {
+    return TimerScene.groundY(getHeight()) + getHeight() * .1f;
+  }
+
   @Override
   protected void onDraw(Canvas c) {
     int w = getWidth(), h = getHeight();
-    size = Math.min(w, h);
-    if (size <= 0) return;
-    cx = w / 2f;
-    cy = h / 2f;
-    bw = size * .115f;
+    size = h;
+    if (w <= 0 || h <= 0) return;
+    bw = h * .31f;
+    if (x == 0 && tx == 0) {
+      x = tx = w * .5f;
+    }
     long now = SystemClock.uptimeMillis();
     float dt = Math.min(.05f, Math.max(0, (now - last) / 1000f));
     last = now;
     if (motion) step(dt, now);
     float B = bw;
-    float feetX = cx + x, feetY = cy - size * .215f + y;
-    float lean = Math.max(-9, Math.min(9, vx / size * 22)) + (float) Math.sin(t * 1.3) * 1.5f * (1 - droop);
+    float feetX = x, feetY = gy() + y;
+    float lean = Math.max(-8, Math.min(8, vx / h * 14)) + (float) Math.sin(t * 1.3) * 1.2f * (1 - droop);
     float breathe = (float) (.5 + .5 * Math.sin(t * 2 * Math.PI / Math.max(.8, breath)));
-    float rise = B * (.05f + .05f * (1 - droop)) * breathe;
-    float stretch = Math.max(0, -vy) / (size * 3f);
-    float sx = 1 + sq * .12f - stretch * .5f, sy = 1 - sq * .14f + stretch;
+    float rise = B * (.03f + .03f * (1 - droop)) * breathe;
+    float stretch = Math.max(0, -vy) / (h * 5f);
+    float sx = 1 + sq * .14f - stretch * .5f, sy = 1 - sq * .16f + stretch;
     float tiltTop = (float) Math.sin(t * 1.1) * 2.5f * (1 - droop) - droop * 9;
+    // soft shadow stays on the ground while the buddy hops
+    float lift = Math.min(1, -y / (h * .35f));
+    fill.setColor(0x33000000);
+    box.set(feetX - B * .6f * (1 - .35f * lift), feetY - y - B * .07f, feetX + B * .6f * (1 - .35f * lift), feetY - y + B * .09f);
+    c.drawOval(box, fill);
 
+    float hb = B * .58f, ht = B * .74f, sp = B * .04f;
+    float midY = -hb - sp - hb / 2 - gap[0] - rise * .5f;
+    float topY = -hb - sp - hb - sp - ht / 2 - gap[1] - rise;
     c.save();
     c.translate(feetX, feetY);
     c.rotate(lean);
     c.scale(sx, sy);
-    float ph = B * .6f;
-    pill(c, 0, -ph / 2, B, ph, 0, GREEN_LOW);
-    pill(c, 0, -ph / 2 - B * .36f - rise * .5f, B, ph, -tiltTop * .4f, GREEN_MID);
-    float topY = -ph / 2 - B * .72f - rise;
-    pill(c, 0, topY, B, ph, tiltTop, GREEN);
-    // face, attached to the top pill
+    pill(c, 0, -hb / 2, B, hb, 0, GREEN_LOW);
+    pill(c, 0, midY, B, hb, rot[0] - tiltTop * .3f, GREEN_MID);
+    // the face is part of the top piece and moves with it
     c.save();
     c.translate(0, topY);
-    c.rotate(tiltTop);
+    c.rotate(tiltTop + rot[1]);
+    pill(c, 0, 0, B, ht, 0, GREEN);
+    c.translate(0, -ht * .02f);
     face(c, B, now);
     c.restore();
+    c.translate(0, topY);
     sparkles(c, B);
     zeds(c, B);
     c.restore();
     // area that reacts to taps
-    tapX0 = feetX - B * .7f;
-    tapX1 = feetX + B * .7f;
-    tapY0 = feetY - B * 1.5f;
+    tapX0 = feetX - B * .8f;
+    tapX1 = feetX + B * .8f;
+    tapY0 = feetY - B * 2.4f;
     tapY1 = feetY;
     if (motion) postInvalidateOnAnimation();
   }
