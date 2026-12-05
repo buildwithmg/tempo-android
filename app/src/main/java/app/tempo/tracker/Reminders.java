@@ -96,7 +96,7 @@ public class Reminders extends BroadcastReceiver {
             PendingIntent tap = PendingIntent.getActivity(c,0,open,PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder n = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c,CHANNEL) : new Notification.Builder(c);
             if ("water".equals(r.getString("target"))) WaterActions.attach(c,id,n);
-            c.getSystemService(NotificationManager.class).notify(id,1,n.setSmallIcon(android.R.drawable.ic_popup_reminder)
+            c.getSystemService(NotificationManager.class).notify(id,1,n.setSmallIcon(R.drawable.ic_stat_tempo)
                 .setContentTitle(r.getString("name")).setContentText("Your Tempo reminder").setContentIntent(tap).setAutoCancel(true).build());
         } catch(JSONException ignored) {}
     }

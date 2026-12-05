@@ -18,7 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * assets/mascot (one per mood, made by tools/make_mascot.py). It tilts and bounces to match the
  * mood, hops with a big smile when tapped, and moves its mouth while it talks.
  */
-final class Mascot extends FrameLayout {
+final class Mascot extends FrameLayout implements Voiced {
+
   enum Mood {
     /** Nothing done yet: calm, friendly smile. */
     WAVE,
@@ -34,7 +35,7 @@ final class Mascot extends FrameLayout {
 
   private static final String[] ALL = {"wave", "happy", "cheer", "proud", "sleepy", "talk"};
   private static final Map<String, LottieComposition> LOADED = new ConcurrentHashMap<>();
-  private static final Set<Mascot> LIVE = ConcurrentHashMap.newKeySet();
+  static final Set<Voiced> LIVE = ConcurrentHashMap.newKeySet();
 
   /** Loads every mood in the background so switching moods is instant. */
   static void preload(Context c) {
@@ -53,11 +54,11 @@ final class Mascot extends FrameLayout {
 
   /** Every buddy on screen moves its mouth while a voice clip plays. */
   static void speakAll(long ms) {
-    for (Mascot m : LIVE) m.post(() -> m.speak(ms));
+    for (Voiced m : LIVE) m.speak(ms);
   }
 
   static void hushAll() {
-    for (Mascot m : LIVE) m.post(m::hush);
+    for (Voiced m : LIVE) m.hush();
   }
 
   private final LottieAnimationView view;
@@ -138,11 +139,13 @@ final class Mascot extends FrameLayout {
   }
 
   /** Talk animation for as long as a voice clip lasts, whatever else the buddy was doing. */
-  void speak(long ms) {
+  @Override
+  public void speak(long ms) {
     if (motion) show("talk", ms + 150);
   }
 
-  void hush() {
+  @Override
+  public void hush() {
     if ("talk".equals(playing)) {
       handler.removeCallbacks(revert);
       showMood();

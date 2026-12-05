@@ -66,7 +66,7 @@ public final class LiveTimer extends BroadcastReceiver {
         new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
     Notification.Builder b =
         new Notification.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.ic_timer)
+            .setSmallIcon(R.drawable.ic_stat_tempo)
             .setColor(0xff3f9a4e)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -168,7 +168,7 @@ public final class LiveTimer extends BroadcastReceiver {
     channel(c);
     Notification n =
         new Notification.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.ic_timer)
+            .setSmallIcon(R.drawable.ic_stat_tempo)
             .setColor(0xff3f9a4e)
             .setContentTitle(minutes > 0 ? name + " · " + minutes + " min saved" : name + " stopped")
             .setContentText(minutes > 0 ? "Nice work. It's in your Insights." : "Under 30 seconds, so nothing was saved.")

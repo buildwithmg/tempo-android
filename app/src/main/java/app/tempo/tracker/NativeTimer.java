@@ -208,7 +208,7 @@ final class NativeTimer {
   }
 
   TimerRing ring;
-  Mascot buddy;
+  LiveBuddy buddy;
   TextView cheer;
   Mascot.Mood mood;
 
@@ -379,29 +379,17 @@ final class NativeTimer {
     if (tracking) ring.setOnClickListener(v -> pause(!paused));
     if (ready) ring.setOnClickListener(v -> begin());
 
-    // The buddy lives inside the ring and reacts to the time left.
+    // The buddy lives on top of the ring. One instance is kept for the whole session, so it keeps
+    // moving through the phases instead of restarting.
     mood = moodFor(phase, 0, 99, false, paused, tracking, count, ready, rest);
-    buddy = new Mascot(a, mood, motion);
-    FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-    area.addView(buddy, blp);
-    area.addOnLayoutChangeListener(
-        (v, l, tp, r, bt, ol, ot, or, ob) -> {
-          int pad = a.dp(14);
-          float size = Math.min(r - l, bt - tp - 2 * pad);
-          int h = (int) (size * .42f), w = (int) (h * .9f);
-          int above = (int) ((bt - tp) / 2f - size * .2f - h / 2f);
-          if (blp.height != h || blp.width != w || blp.topMargin != above) {
-            blp.height = h;
-            blp.width = w;
-            blp.topMargin = above;
-            buddy.setLayoutParams(blp);
-          }
-        });
-    buddy.setContentDescription("Your buddy. Tap to hear it again.");
-    buddy.setOnClickListener(
-        v -> {
-          if (lastLine == null) return;
-          a.voice.say(lastLine);
+    if (buddy == null) buddy = new LiveBuddy(a, mood, motion);
+    if (buddy.getParent() instanceof ViewGroup) ((ViewGroup) buddy.getParent()).removeView(buddy);
+    area.addView(buddy, new FrameLayout.LayoutParams(-1, -1));
+    buddy.setMood(mood);
+    ring.onProgress = buddy::setProgress;
+    buddy.setOnBuddyTap(
+        () -> {
+          if (lastLine != null) a.voice.say(lastLine);
         });
     // The written pep line only appears when the voice is off.
     cheer = a.scribble("", 16, MainActivity.TEXT);
