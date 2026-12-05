@@ -84,8 +84,25 @@ final class TimerScene extends View {
     c.drawOval(box, p);
     box.set(w * .35f, g - h * .34f, w * 1.1f, g + h * .5f);
     c.drawOval(box, p);
-    p.setColor(0x55f6d36a);
-    c.drawCircle(w * .66f, h * .26f, h * .13f, p);
+    // The sun crosses the sky from morning to evening; at night a moon and a few stars take over.
+    java.util.Calendar cal = java.util.Calendar.getInstance();
+    float hour = cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60f;
+    boolean day = hour >= 6 && hour < 18;
+    float f = day ? (hour - 6) / 12f : ((hour >= 18 ? hour - 18 : hour + 6) / 12f);
+    float sunX = w * (.22f + .56f * f), sunY = h * (.34f - .2f * (float) Math.sin(Math.PI * f));
+    if (day) {
+      p.setColor(0x55f6d36a);
+      c.drawCircle(sunX, sunY, h * .13f, p);
+    } else {
+      p.setColor(0x14101a40);
+      c.drawRect(0, 0, w, g, p);
+      p.setColor(0x66f4c23d);
+      for (int i = 0; i < 7; i++) c.drawCircle(w * (.1f + .13f * i + .03f * (i % 2)), h * (.12f + .1f * ((i * 3) % 4)), h * .012f, p);
+      p.setColor(0xaaf3ecc0);
+      c.drawCircle(sunX, sunY, h * .12f, p);
+      p.setColor(0xffdfe9d4);
+      c.drawCircle(sunX + h * .06f, sunY - h * .03f, h * .1f, p);
+    }
     // grass floor
     p.setColor(0x80a5d492);
     c.drawRect(0, g, w, h, p);
@@ -103,7 +120,6 @@ final class TimerScene extends View {
     p.setStyle(Paint.Style.FILL);
     tent(c, tentX(w), g, h);
     dumbbells(c, dumbX(w), g, h);
-    flowers(c, w, g, h);
     c.restore();
     if (SystemClock.uptimeMillis() - lastBloom() < 600) postInvalidateOnAnimation();
   }

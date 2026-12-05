@@ -374,7 +374,9 @@ final class NativeTimer {
     int shown = a.getResources().getDisplayMetrics().widthPixels - a.dp(40);
     int ringBox = Math.min(shown, (int) (a.getResources().getDisplayMetrics().heightPixels * .47f));
     FrameLayout area = new FrameLayout(a);
-    screen.addView(area, new LinearLayout.LayoutParams(-1, ringBox));
+    LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, ringBox);
+    ap.topMargin = a.dp(18);
+    screen.addView(area, ap);
     ring = new TimerRing(a);
     area.addView(ring, -1, -1);
     if (phase.equals("work") && !count) ring.setOnClickListener(v -> stop(false));
@@ -386,10 +388,9 @@ final class NativeTimer {
     if (buddy == null) buddy = new LiveBuddy(a, mood, motion);
     if (buddy.getParent() instanceof ViewGroup) ((ViewGroup) buddy.getParent()).removeView(buddy);
     FrameLayout yard = new FrameLayout(a);
-    LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(-1, 0, 1);
-    yp.topMargin = a.dp(6);
+    LinearLayout.LayoutParams yp = new LinearLayout.LayoutParams(-1, a.dp(58));
+    yp.topMargin = a.dp(8);
     yp.bottomMargin = a.dp(6);
-    yard.setMinimumHeight(a.dp(70));
     screen.addView(yard, yp);
     scene = new TimerScene(a);
     yard.addView(scene, -1, -1);

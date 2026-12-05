@@ -248,7 +248,7 @@ final class LiveBuddy extends View implements Voiced {
     int w = getWidth(), h = getHeight();
     size = h - extra;
     if (w <= 0 || size <= 0) return;
-    bw = size * .31f * .75f;
+    bw = getResources().getDisplayMetrics().density * 16.7f;
     if (x == 0 && tx == 0) {
       x = tx = w * .5f;
     }
