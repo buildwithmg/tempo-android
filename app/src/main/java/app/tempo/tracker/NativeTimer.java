@@ -376,6 +376,8 @@ final class NativeTimer {
     FrameLayout area = new FrameLayout(a);
     LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, ringBox);
     ap.topMargin = a.dp(12);
+    area.setClipChildren(false);
+    area.setClipToPadding(false);
     screen.addView(area, ap);
     ring = new TimerRing(a);
     area.addView(ring, -1, -1);
