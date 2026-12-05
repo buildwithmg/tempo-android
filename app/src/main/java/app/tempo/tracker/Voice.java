@@ -20,7 +20,9 @@ final class Voice {
   };
   private final Context context;
   private final Sound sound;
-  private final Set<String> clips = new HashSet<>();
+  /** Each line's recordings: v<hash>.m4a plus optional v<hash>_2.m4a, _3 … alternate takes. */
+  private final Map<String, List<String>> clips = new HashMap<>();
+  private final Map<String, String> last = new HashMap<>();
   private final Random random = new Random();
   private MediaPlayer player;
   private boolean enabled = true;
@@ -30,13 +32,17 @@ final class Voice {
     this.sound = sound;
     try {
       String[] files = context.getAssets().list("voice");
-      if (files != null) clips.addAll(Arrays.asList(files));
+      if (files != null)
+        for (String f : files) {
+          String base = f.replaceAll("(_\\d+)?\\.m4a$", "");
+          clips.computeIfAbsent(base, k -> new ArrayList<>()).add(f);
+        }
     } catch (IOException ignored) {
     }
   }
 
   static String file(String line) {
-    return String.format(Locale.US, "v%08x.m4a", line.hashCode());
+    return String.format(Locale.US, "v%08x", line.hashCode());
   }
 
   void setEnabled(boolean on) {
@@ -50,15 +56,21 @@ final class Voice {
   }
 
   boolean has(String line) {
-    return clips.contains(file(line));
+    return clips.containsKey(file(line));
   }
 
   /** Plays the recording of this line, or a short cheer when the line has none. */
   void say(String line) {
     if (!enabled) return;
-    String name = file(line);
-    if (!clips.contains(name)) name = file(CHEERS[random.nextInt(CHEERS.length)]);
-    if (!clips.contains(name)) return;
+    String key = file(line);
+    if (!clips.containsKey(key)) key = file(CHEERS[random.nextInt(CHEERS.length)]);
+    List<String> takes = clips.get(key);
+    if (takes == null) return;
+    // Shuffle between takes, never repeating the one just played.
+    String name = takes.get(random.nextInt(takes.size()));
+    if (takes.size() > 1)
+      while (name.equals(last.get(key))) name = takes.get(random.nextInt(takes.size()));
+    last.put(key, name);
     stop();
     try (AssetFileDescriptor fd = context.getAssets().openFd("voice/" + name)) {
       MediaPlayer p = new MediaPlayer();
