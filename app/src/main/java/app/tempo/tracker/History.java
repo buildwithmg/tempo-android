@@ -47,15 +47,24 @@ final class History {
     }
     Map<String, Integer> logged = a.data.totals(null);
     String end = move(first, Calendar.MONTH, 1);
+    Progress overall = new Progress(logged, 1, today());
+    if (overall.current >= 2) {
+      a.space(panel, 4);
+      TextView flame = a.text("🔥 " + overall.current + "-day streak · Best " + overall.best, 14, 0xffe8590c, true);
+      flame.setGravity(Gravity.CENTER);
+      panel.addView(flame);
+    }
     String week = start;
     while (week.compareTo(end) < 0) {
       LinearLayout r = a.row(panel);
       for (int i = 0; i < 7; i++) {
         String d = offset(week, i);
         boolean marked = logged.containsKey(d), selected = d.equals(day);
+        // Days that sit in a run of two or more active days get a flame.
+        boolean fire = marked && (logged.containsKey(offset(d, -1)) || logged.containsKey(offset(d, 1)));
         Button b =
             a.action(
-                Integer.parseInt(d.substring(8)) + (marked ? "•" : ""),
+                Integer.parseInt(d.substring(8)) + (fire ? "🔥" : marked ? "•" : ""),
                 selected,
                 () -> {
                   a.day = d;
@@ -64,7 +73,7 @@ final class History {
         a.pad(b, 0, 0);
         b.setTextSize(14);
         if (!d.substring(0, 7).equals(day.substring(0, 7))) b.setAlpha(.55f);
-        b.setContentDescription(format(d, "MMMM d") + (marked ? ", has activity" : ""));
+        b.setContentDescription(format(d, "MMMM d") + (fire ? ", on a streak" : marked ? ", has activity" : ""));
         a.flex(r, b);
       }
       week = offset(week, 7);

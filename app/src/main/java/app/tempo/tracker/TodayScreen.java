@@ -293,7 +293,7 @@ final class TodayScreen {
 
   void say(TextView bubble, String text, boolean motion) {
     if (!motion) {
-      bubble.setText(text.toUpperCase(Locale.getDefault()));
+      bubble.setText(NativeScreen.comic(text));
       return;
     }
     bubble.animate().cancel();
@@ -306,7 +306,7 @@ final class TodayScreen {
         .setDuration(110)
         .withEndAction(
             () -> {
-              bubble.setText(text.toUpperCase(Locale.getDefault()));
+              bubble.setText(NativeScreen.comic(text));
               bubble.animate().scaleX(1).scaleY(1).alpha(1).setDuration(180).start();
             })
         .start();
@@ -479,18 +479,20 @@ final class TodayScreen {
     Progress p = new Progress(history, 1, today);
     String status;
     int tone;
+    // A flame beside the streak, whether or not today is done yet.
+    String fire = !future && p.current >= 2 ? "   🔥 " + p.current : "";
     if (future) {
       status = "◷ Upcoming";
       tone = MUTED;
     } else if (finished) {
-      status = "✓ Done";
+      status = "✓ Done" + fire;
       tone = GREEN;
     } else if (have > 0) {
-      status = "◐ " + have + " of " + goal + " " + unit;
+      status = "◐ " + have + " of " + goal + " " + unit + fire;
       tone = BLUE;
     } else if (p.current > 0 && !past) {
-      status = "↗ " + p.current + "-day streak";
-      tone = GREEN;
+      status = (p.current >= 2 ? "🔥 " : "↗ ") + p.current + "-day streak" + (p.current >= 2 ? " · keep it going" : "");
+      tone = 0xffe8590c;
     } else if (a.data.totals(id).isEmpty()) {
       status = "✱ New";
       tone = PINK;
@@ -689,37 +691,55 @@ final class TodayScreen {
   }
 
   /** Rounded speech bubble with a small tail pointing down-left at the mascot. */
+  /** A comic-book speech bubble: white balloon, bold ink outline, hard offset shadow and a tail. */
   static final class Bubble extends Drawable {
-    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Path path = new Path();
-    final float radius, tail;
+    final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    final Path path = new Path(), tailPath = new Path();
+    final float radius, tail, stroke, drop;
 
     Bubble(float radius, float tail, int color) {
       this.radius = radius;
       this.tail = tail;
-      paint.setColor(color);
+      stroke = radius * .12f;
+      drop = radius * .17f;
+      fill.setColor(0xffffffff);
+      ink.setColor(0xff1e211c);
+      ink.setStyle(Paint.Style.STROKE);
+      ink.setStrokeWidth(stroke);
+      ink.setStrokeJoin(Paint.Join.ROUND);
+      shadow.setColor(0x331e211c);
     }
 
     public void draw(Canvas c) {
       Rect b = getBounds();
-      float left = b.left + tail;
-      c.drawRoundRect(new RectF(left, b.top, b.right, b.bottom), radius, radius, paint);
+      float left = b.left + tail, inset = stroke;
+      RectF box = new RectF(left + inset, b.top + inset, b.right - inset - drop, b.bottom - inset - drop);
       // Tail on the left edge, pointing down-left toward the mascot's mouth.
-      float mid = b.top + b.height() * .58f;
+      float mid = box.top + box.height() * .6f;
       path.reset();
-      path.moveTo(left + 1, mid - tail * .7f);
-      path.lineTo(left + 1, mid + tail * .7f);
-      path.lineTo(b.left, mid + tail * 1.2f);
-      path.close();
-      c.drawPath(path, paint);
+      path.addRoundRect(box, radius, radius, Path.Direction.CW);
+      tailPath.reset();
+      tailPath.moveTo(box.left + stroke, mid - tail * .8f);
+      tailPath.lineTo(b.left + inset, mid + tail * 1.3f);
+      tailPath.lineTo(box.left + stroke, mid + tail * .6f);
+      tailPath.close();
+      path.op(tailPath, Path.Op.UNION);
+      c.save();
+      c.translate(drop, drop);
+      c.drawPath(path, shadow);
+      c.restore();
+      c.drawPath(path, fill);
+      c.drawPath(path, ink);
     }
 
     public void setAlpha(int alpha) {
-      paint.setAlpha(alpha);
+      fill.setAlpha(alpha);
+      ink.setAlpha(alpha);
     }
 
     public void setColorFilter(ColorFilter f) {
-      paint.setColorFilter(f);
+      fill.setColorFilter(f);
     }
 
     public int getOpacity() {

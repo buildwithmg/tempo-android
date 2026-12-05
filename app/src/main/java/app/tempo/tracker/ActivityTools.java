@@ -924,22 +924,24 @@ final class ActivityTools {
 
   void settings() {
     toggle("Sound effects", "sound", true, true);
-    toggle("Background music", "music", true, true);
+    toggle("Nature sounds (birds, stream, wind)", "nature", true, true);
+    toggle("Timer music (plays during timers)", "music", true, true);
     toggle("Buddy voice (talks during timers)", "voice", true, true);
     toggle("Celebration animations", "motion", true, true);
     toggle("Pick up phone to finish a set", "gyro", false, a.gyro != null);
     a.space(a.body, 8);
-    boolean lofi = !"playful".equals(a.data.state.optString("musicStyle"));
+    String style = a.data.state.optString("musicStyle", "challenges");
+    boolean calm = style.equals("sunrise") || style.equals("lofi");
     a.btn(
         a.body,
-        "♫  Music: " + (lofi ? "Calm lo-fi" : "Playful"),
+        "♫  Music: " + (calm ? "Sunrise Over the Valley" : "Challenges"),
         false,
         () ->
             a.pick(
                 "Background music",
-                Arrays.asList("Calm lo-fi · rain, soft keys, slow beat", "Playful · bouncy marimba"),
+                Arrays.asList("Challenges · upbeat and driving", "Sunrise Over the Valley · calm and warm"),
                 i -> {
-                  put(a.data.state, "musicStyle", i == 0 ? "lofi" : "playful");
+                  put(a.data.state, "musicStyle", i == 0 ? "challenges" : "sunrise");
                   a.data.save();
                   a.syncSound();
                   a.render();

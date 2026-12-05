@@ -84,11 +84,43 @@ abstract class NativeScreen extends Activity {
     return v;
   }
 
-  /** Handwritten voice used for the mascot's speech bubbles. */
+  private static Typeface comicFace;
+
+  /** Comic Neue Bold, the comic-book lettering used for the mascot's speech bubbles. */
+  Typeface comic() {
+    if (comicFace == null) {
+      try {
+        comicFace = Typeface.createFromAsset(getAssets(), "fonts/ComicNeue-Bold.ttf");
+      } catch (RuntimeException e) {
+        comicFace = Typeface.create("casual", Typeface.BOLD);
+      }
+    }
+    return comicFace;
+  }
+
+  /** Sentence case for the bubbles: the first letter of each sentence is capitalised. */
+  static String comic(String s) {
+    StringBuilder out = new StringBuilder(s.length());
+    boolean start = true;
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      if (start && Character.isLetter(ch)) {
+        out.append(Character.toUpperCase(ch));
+        start = false;
+      } else {
+        out.append(ch);
+        if (ch == '.' || ch == '!' || ch == '?' || ch == '\n') start = true;
+        else if (Character.isLetterOrDigit(ch)) start = false;
+      }
+    }
+    return out.toString();
+  }
+
+  /** Comic-book lettering used for the mascot's speech bubbles. */
   TextView scribble(String s, int sp, int color) {
-    TextView v = text(s.toUpperCase(Locale.getDefault()), sp, color, false);
-    v.setTypeface(Typeface.create("casual", Typeface.BOLD));
-    v.setLineSpacing(0, .95f);
+    TextView v = text(comic(s), sp + 1, color, false);
+    v.setTypeface(comic());
+    v.setLineSpacing(0, 1.0f);
     return v;
   }
 

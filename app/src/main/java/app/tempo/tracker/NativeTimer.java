@@ -125,7 +125,7 @@ final class NativeTimer {
     lastLine = track ? "Love this! This time is all yours." : "Let's go! Strong start, find your rhythm!";
     String go = track ? "Let's begin! I'll keep count for you!" : "Go! Let's do this!";
     screen();
-    cheer.setText(go.toUpperCase(Locale.getDefault()));
+    cheer.setText(NativeScreen.comic(go));
     buddy.react();
     buddy.talk(1300);
     a.voice.say(go);
@@ -264,6 +264,7 @@ final class NativeTimer {
   void screen() {
     JSONObject t = timer();
     if (t == null) return;
+    a.sound.setTimer(!t.has("pausedAt"));
     a.handler.removeCallbacks(tick);
     a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     a.getWindow().getDecorView().setSystemUiVisibility(5894 | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
@@ -509,7 +510,7 @@ final class NativeTimer {
 
   /** Shows the line, and has the buddy say it out loud when it is new. */
   void speak(String line) {
-    cheer.setText(line.toUpperCase(Locale.getDefault()));
+    cheer.setText(NativeScreen.comic(line));
     if (line.equals(lastLine)) return;
     lastLine = line;
     buddy.talk(Math.max(1200, line.length() * 70));

@@ -97,6 +97,8 @@ final class Rewards {
       box.setAlpha(.15f);
       box.animate().alpha(1).translationY(0).setDuration(230).start();
     }
+    // The screen may have just been rebuilt and not measured yet, so wait for its size.
+    if (motion) a.stage.post(() -> Confetti.burst(a.stage, milestone));
     box.postDelayed(
         () -> {
           if (box.getParent() instanceof ViewGroup) ((ViewGroup) box.getParent()).removeView(box);

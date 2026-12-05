@@ -387,8 +387,9 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
   void syncSound() {
     if (data.state == null) return;
     sound.setEffects(data.state.optBoolean("sound", true));
-    sound.setStyle(data.state.optString("musicStyle", "lofi"));
+    sound.setStyle(data.state.optString("musicStyle", "challenges"));
     sound.setMusic(data.state.optBoolean("music", true));
+    sound.setNature(data.state.optBoolean("nature", true));
     voice.setEnabled(data.state.optBoolean("voice", true));
   }
 
@@ -421,6 +422,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
       timer.screen();
       return;
     }
+    sound.setTimer(false);
     handler.removeCallbacks(timer.tick);
     sensors.unregisterListener(this);
     LiveTimer.cancel(this);
@@ -796,6 +798,8 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     data.checkGoal(a, when);
   }
 
+  private String victoryDay = "";
+
   void celebrate(JSONObject a) {
     if (Library.sync(data) && page.equals("Today")) render();
     JSONObject stage = Library.cheer(data);
@@ -817,6 +821,10 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     }
     boolean perfect = allDone(day);
     fx(perfect ? Sound.Fx.FANFARE : Sound.Fx.SUCCESS);
+    if (perfect && !day.equals(victoryDay)) {
+      victoryDay = day;
+      sound.victory();
+    }
     if (a.optString("cat").equals("habit")) {
       Progress p = progress(a);
       if (p.days >= AUTOMATIC && !a.optBoolean("graduated") && !a.optBoolean("offered")) {
