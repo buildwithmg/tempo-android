@@ -34,6 +34,8 @@ final class LiveBuddy extends View implements Voiced {
   // The three pieces each have their own spring: vertical gap and tilt for the middle and top ones.
   private final float[] gap = new float[2], gapV = new float[2], rot = new float[2], rotV = new float[2];
   private View ring;
+  /** How far this view reaches above the garden card, so the buddy can hop out of it. */
+  int extra;
   private int activity; // 0 stroll, 1 lift at the dumbbells
   private long nextActivity, nextRep;
   private boolean airborne;
@@ -237,15 +239,16 @@ final class LiveBuddy extends View implements Voiced {
   }
 
   private float gy() {
-    return TimerScene.groundY(getHeight()) + getHeight() * .1f;
+    float sh = getHeight() - extra;
+    return extra + TimerScene.groundY(sh) + sh * .1f;
   }
 
   @Override
   protected void onDraw(Canvas c) {
     int w = getWidth(), h = getHeight();
-    size = h;
-    if (w <= 0 || h <= 0) return;
-    bw = h * .31f;
+    size = h - extra;
+    if (w <= 0 || size <= 0) return;
+    bw = size * .31f * .75f;
     if (x == 0 && tx == 0) {
       x = tx = w * .5f;
     }
@@ -255,14 +258,14 @@ final class LiveBuddy extends View implements Voiced {
     if (motion) step(dt, now);
     float B = bw;
     float feetX = x, feetY = gy() + y;
-    float lean = Math.max(-8, Math.min(8, vx / h * 14)) + (float) Math.sin(t * 1.3) * 1.2f * (1 - droop);
+    float lean = Math.max(-8, Math.min(8, vx / size * 14)) + (float) Math.sin(t * 1.3) * 1.2f * (1 - droop);
     float breathe = (float) (.5 + .5 * Math.sin(t * 2 * Math.PI / Math.max(.8, breath)));
     float rise = B * (.03f + .03f * (1 - droop)) * breathe;
-    float stretch = Math.max(0, -vy) / (h * 5f);
+    float stretch = Math.max(0, -vy) / (size * 5f);
     float sx = 1 + sq * .14f - stretch * .5f, sy = 1 - sq * .16f + stretch;
     float tiltTop = (float) Math.sin(t * 1.1) * 2.5f * (1 - droop) - droop * 9;
     // soft shadow stays on the ground while the buddy hops
-    float lift = Math.min(1, -y / (h * .35f));
+    float lift = Math.min(1, -y / (size * .35f));
     fill.setColor(0x33000000);
     box.set(feetX - B * .6f * (1 - .35f * lift), feetY - y - B * .07f, feetX + B * .6f * (1 - .35f * lift), feetY - y + B * .09f);
     c.drawOval(box, fill);
@@ -307,16 +310,16 @@ final class LiveBuddy extends View implements Voiced {
   }
 
   private void face(Canvas c, float B, long now) {
-    float ex = B * .27f, ey = -B * .03f;
+    float ex = B * .21f, ey = -B * .05f;
     float lookDx = lookX * B * .045f, lookDy = lookY * B * .03f;
     line.setColor(INK);
-    line.setStrokeWidth(B * .075f);
+    line.setStrokeWidth(B * .06f);
     boolean blink = now < blinkUntil;
     // open eyes (a small vertical dash) fade into closed or happy arcs
     float dotAlpha = Math.max(0, dot);
     if (dotAlpha > .02f) {
       line.setAlpha((int) (255 * dotAlpha));
-      float len = B * .105f * (blink ? .15f : 1) * (1 - .35f * speak * 0);
+      float len = B * .08f * (blink ? .15f : 1) * (1 - .35f * speak * 0);
       for (int s = -1; s <= 1; s += 2) {
         float px = s * ex + lookDx, py = ey + lookDy;
         c.drawLine(px, py - len / 2, px, py + len / 2, line);
@@ -326,21 +329,21 @@ final class LiveBuddy extends View implements Voiced {
     if (arcAlpha > .02f) {
       line.setAlpha((int) (255 * arcAlpha));
       line.setStrokeWidth(B * .065f);
-      float depth = arc * B * .075f;
+      float depth = arc * B * .055f;
       for (int s = -1; s <= 1; s += 2) {
         float px = s * ex + lookDx * .4f, py = ey + B * .02f;
         path.reset();
-        path.moveTo(px - B * .1f, py);
-        path.quadTo(px, py + depth * 2, px + B * .1f, py);
+        path.moveTo(px - B * .075f, py);
+        path.quadTo(px, py + depth * 2, px + B * .075f, py);
         c.drawPath(path, line);
       }
     }
     line.setAlpha(255);
     // mouth: a smile that can open as it talks
-    float mouthY = B * .17f, mw = B * (.2f + .05f * smile);
+    float mouthY = B * .1f, mw = B * (.13f + .04f * smile);
     float talk = speak * (.35f + .65f * (.5f + .5f * (float) Math.sin(t * 15 + Math.sin(t * 3.7) * 2)));
-    float upper = B * (.04f + .13f * smile), od = B * (.2f * open + .24f * talk);
-    line.setStrokeWidth(B * .065f);
+    float upper = B * (.03f + .09f * smile), od = B * (.14f * open + .17f * talk);
+    line.setStrokeWidth(B * .05f);
     path.reset();
     path.moveTo(-mw, mouthY);
     path.quadTo(0, mouthY + upper * 2, mw, mouthY);

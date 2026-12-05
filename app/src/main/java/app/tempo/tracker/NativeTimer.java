@@ -393,7 +393,14 @@ final class NativeTimer {
     screen.addView(yard, yp);
     scene = new TimerScene(a);
     yard.addView(scene, -1, -1);
-    yard.addView(buddy, new FrameLayout.LayoutParams(-1, -1));
+    // The buddy's view reaches above the card so it can hop out of it without being cut off.
+    buddy.extra = a.dp(52);
+    FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -1);
+    bp.topMargin = -buddy.extra;
+    yard.addView(buddy, bp);
+    yard.setClipChildren(false);
+    screen.setClipChildren(false);
+    screen.setClipToPadding(false);
     buddy.setMood(mood);
     buddy.setRing(ring);
     ring.onSet =

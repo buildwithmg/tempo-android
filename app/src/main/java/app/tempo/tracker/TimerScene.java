@@ -34,7 +34,7 @@ final class TimerScene extends View {
   private final boolean[] up = new boolean[FLOWERS];
   private float progress;
   private int tone = 0xff3f9a4e;
-  private final float[] blades = new float[60];
+  private final float[] blades = new float[24];
 
   TimerScene(Context c) {
     super(c);
@@ -94,7 +94,7 @@ final class TimerScene extends View {
     p.setStyle(Paint.Style.STROKE);
     p.setStrokeCap(Paint.Cap.ROUND);
     p.setStrokeWidth(h * .02f);
-    p.setColor(0x99679f55);
+    p.setColor(0x66679f55);
     for (int i = 0; i < blades.length; i++) {
       float bx = (i + blades[i]) / blades.length * w, by = g + h * (.03f + .15f * blades[(i * 7) % blades.length]);
       float lean = (blades[(i * 3) % blades.length] - .5f) * h * .08f;
