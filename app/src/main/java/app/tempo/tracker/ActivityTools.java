@@ -924,7 +924,7 @@ final class ActivityTools {
 
   void settings() {
     toggle("Sound effects", "sound", true, true);
-    toggle("Nature sounds (birds, stream, wind)", "nature", true, true);
+    toggle("Nature sounds (birds, faint wind)", "nature", true, true);
     toggle("Timer music (plays during timers)", "music", true, true);
     toggle("Buddy voice (talks during timers)", "voice", true, true);
     toggle("Celebration animations", "motion", true, true);

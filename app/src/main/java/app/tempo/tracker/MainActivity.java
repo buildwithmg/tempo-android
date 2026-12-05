@@ -70,6 +70,7 @@ public class MainActivity extends NativeScreen implements SensorEventListener {
     data = new TempoData(this);
     sound = new Sound(this);
     voice = new Voice(this, sound);
+    Mascot.preload(this);
     timer = new NativeTimer(this);
     tools = new ActivityTools(this);
     fresh = b == null;

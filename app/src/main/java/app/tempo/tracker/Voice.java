@@ -83,6 +83,7 @@ final class Voice {
       p.setVolume(1f, 1f);
       p.setOnCompletionListener(
           done -> {
+            Mascot.hushAll();
             sound.duck(false);
             done.release();
             if (player == done) player = null;
@@ -91,6 +92,7 @@ final class Voice {
       player = p;
       sound.duck(true);
       p.start();
+      Mascot.speakAll(p.getDuration());
     } catch (IOException | RuntimeException e) {
       sound.duck(false);
     }
@@ -98,6 +100,7 @@ final class Voice {
 
   void stop() {
     if (player != null) {
+      Mascot.hushAll();
       try {
         player.stop();
       } catch (IllegalStateException ignored) {

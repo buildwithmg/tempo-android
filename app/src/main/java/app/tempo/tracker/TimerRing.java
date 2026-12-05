@@ -104,22 +104,25 @@ final class TimerRing extends View {
       c.drawCircle(
           cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r, stroke * .22f, dot);
     }
-    // value, sized to fit inside the ring
-    float inner = (r - stroke) * 2 * .82f;
-    big.setTextSize(size * .34f);
+    // value, sized to fit inside the ring (the buddy sits above it)
+    float inner = (r - stroke) * 2 * .7f;
+    big.setTextSize(size * .24f);
     float w = big.measureText(value);
     if (w > inner) big.setTextSize(big.getTextSize() * inner / w);
     Paint.FontMetrics fm = big.getFontMetrics();
-    float valueY = cy - (fm.ascent + fm.descent) / 2 - size * .04f;
+    float valueY = cy - (fm.ascent + fm.descent) / 2 + size * .15f;
     c.drawText(value, cx, valueY, big);
-    small.setTextSize(size * .068f);
+    small.setTextSize(size * .06f);
     small.setColor(color);
     small.setLetterSpacing(.12f);
-    c.drawText(unit.toUpperCase(Locale.getDefault()), cx, valueY + size * .1f, small);
-    small.setTextSize(size * .056f);
-    small.setColor(0xb31e211c);
-    small.setLetterSpacing(.02f);
-    c.drawText(detail, cx, valueY + size * .18f, small);
+    c.drawText(unit.toUpperCase(Locale.getDefault()), cx, valueY + size * .085f, small);
+    // Short hints ("then set 2") stay; the 00:15 / 00:45 clock is not shown.
+    if (!detail.isEmpty() && detail.indexOf(':') < 0) {
+      small.setTextSize(size * .05f);
+      small.setColor(0xb31e211c);
+      small.setLetterSpacing(.02f);
+      c.drawText(detail, cx, valueY + size * .15f, small);
+    }
   }
 
   private static Paint styled(Paint p) {

@@ -1,12 +1,13 @@
 """Makes assets/music/nature.m4a: a calm, seamlessly looping forest ambience (run on a computer).
 
-Layers: soft wind, a gentle stream, several birds that chirp and trill at random, and a few
-distant crickets. Everything is synthesised here, so there is nothing to license.
+Layers: a very faint wind that fades out and in at the loop point (so no loop is heard), several
+birds that chirp and trill at random, and a few distant crickets. Everything is synthesised here, so there is nothing to license.
   python tools/generate_ambient.py app/src/main/assets/music/nature.m4a   (needs numpy and ffmpeg)
 """
 import sys, subprocess, wave, numpy as np
 SR = 32000
 DUR = 75
+WIND = 0.10   # how faint the wind is (the earlier mix used 0.7)
 N = SR * DUR
 rng = np.random.default_rng(7)
 t = np.arange(N) / SR
@@ -30,20 +31,17 @@ def add(buf, ev, start, pan):
     buf[0][idx] += ev * np.cos(pan * np.pi / 2); buf[1][idx] += ev * np.sin(pan * np.pi / 2)
 
 out = [np.zeros(N), np.zeros(N)]
-# wind: slow swells of low-passed noise
+# wind: very faint slow swells of low-passed noise; it fades to silence at the loop seam
+FADE = 7.0
+seam = np.minimum(np.minimum(t, DUR - t) / FADE, 1.0)
+seam = seam * seam * (3 - 2 * seam)
 for ch in range(2):
     w = fast_lp(rng.standard_normal(N), 380, 2)
     swell = 0.55 + 0.45 * np.sin(2 * np.pi * (t / 19.0 + ch * 0.17) + 1.3 * np.sin(2 * np.pi * t / 41.0))
-    out[ch] += w * swell * 0.7
-# stream: band-passed noise with a gentle babble
+    out[ch] += w * swell * seam * WIND
+# (the stream and leaf-rustle layers were removed; their random draws are kept so the birds stay the same)
 for ch in range(2):
-    n = rng.standard_normal(N)
-    b = fast_bp(n, 900, 3200)
-    bab = fast_lp(rng.standard_normal(N), 6, 2); bab = 0.7 + 0.3 * bab / (np.abs(bab).max() + 1e-9)
-    out[ch] += b * bab * 0.38
-# leaves rustle: very quiet high noise
-for ch in range(2):
-    out[ch] += fast_bp(rng.standard_normal(N), 4500, 9000) * (0.05 + 0.03 * np.sin(2 * np.pi * t / 13.0 + ch))
+    rng.standard_normal(N); rng.standard_normal(N); rng.standard_normal(N)
 
 def chirp(f0, f1, dur, harm=0.25, wob=0.0, wobf=30.0):
     n = int(dur * SR); k = np.arange(n) / SR; p = k / dur
@@ -84,9 +82,15 @@ for ch in range(2):
     pulse = (np.sin(2 * np.pi * 28 * t) > .2) * (np.sin(2 * np.pi * t / 5.5 + ch) > .1)
     out[ch] += fast_lp(car * pulse, 6000, 2) * 0.018
 # soft fade at the loop seam is unnecessary (all layers wrap), just level and write
-m = np.stack(out); m /= np.abs(m).max(); m *= 0.9
+m = np.stack(out)
+# level: set the birds' loudness (90th-percentile 0.5 s RMS of the 3-6.5 kHz band) to -28.5 dBFS
+mono = m.mean(0); X = np.fft.rfft(mono); f = np.fft.rfftfreq(N, 1 / SR)
+band = np.fft.irfft(X * ((f >= 3000) & (f < 6500)), N); win = SR // 2
+rms = np.array([np.sqrt(np.mean(band[i:i + win] ** 2)) for i in range(0, N - win, win)])
+m *= 10 ** (-28.5 / 20) / np.percentile(rms, 90)
+m = np.clip(m, -0.98, 0.98)
 pcm = (m.T * 32767).astype("<i2")
 w = wave.open("_amb.wav", "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(pcm.tobytes()); w.close()
-subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "_amb.wav", "-af", "loudnorm=I=-24:TP=-3", "-ar", "32000", "-c:a", "aac", "-b:a", "96k", sys.argv[1]], check=True)
+subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "_amb.wav", "-ar", "32000", "-c:a", "aac", "-b:a", "96k", sys.argv[1]], check=True)
 import os; os.remove("_amb.wav")
 print("wrote", sys.argv[1])

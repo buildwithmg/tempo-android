@@ -6,6 +6,12 @@ import android.os.Looper;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import com.airbnb.lottie.LottieAnimationView;
+import com.airbnb.lottie.LottieComposition;
+import com.airbnb.lottie.LottieCompositionFactory;
+import com.airbnb.lottie.LottieResult;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tempo's buddy: a stack of soft green blobs with a face, played from Lottie animations in
@@ -24,6 +30,34 @@ final class Mascot extends FrameLayout {
     PROUD,
     /** Looking ahead or back at a quiet day: closed eyes and floating z's. */
     SLEEPY
+  }
+
+  private static final String[] ALL = {"wave", "happy", "cheer", "proud", "sleepy", "talk"};
+  private static final Map<String, LottieComposition> LOADED = new ConcurrentHashMap<>();
+  private static final Set<Mascot> LIVE = ConcurrentHashMap.newKeySet();
+
+  /** Loads every mood in the background so switching moods is instant. */
+  static void preload(Context c) {
+    Context app = c.getApplicationContext();
+    new Thread(
+            () -> {
+              for (String name : ALL) {
+                LottieResult<LottieComposition> r =
+                    LottieCompositionFactory.fromAssetSync(app, "mascot/" + name + ".json");
+                if (r.getValue() != null) LOADED.put(name, r.getValue());
+              }
+            },
+            "tempo-mascot")
+        .start();
+  }
+
+  /** Every buddy on screen moves its mouth while a voice clip plays. */
+  static void speakAll(long ms) {
+    for (Mascot m : LIVE) m.post(() -> m.speak(ms));
+  }
+
+  static void hushAll() {
+    for (Mascot m : LIVE) m.post(m::hush);
   }
 
   private final LottieAnimationView view;
@@ -64,7 +98,9 @@ final class Mascot extends FrameLayout {
   private void play(String name) {
     if (name.equals(playing)) return;
     playing = name;
-    view.setAnimation("mascot/" + name + ".json");
+    LottieComposition ready = LOADED.get(name);
+    if (ready != null) view.setComposition(ready);
+    else view.setAnimation("mascot/" + name + ".json");
     if (motion) view.playAnimation();
     else {
       view.pauseAnimation();
@@ -101,8 +137,27 @@ final class Mascot extends FrameLayout {
     show("talk", ms);
   }
 
+  /** Talk animation for as long as a voice clip lasts, whatever else the buddy was doing. */
+  void speak(long ms) {
+    if (motion) show("talk", ms + 150);
+  }
+
+  void hush() {
+    if ("talk".equals(playing)) {
+      handler.removeCallbacks(revert);
+      showMood();
+    }
+  }
+
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    LIVE.add(this);
+  }
+
   @Override
   protected void onDetachedFromWindow() {
+    LIVE.remove(this);
     handler.removeCallbacks(revert);
     super.onDetachedFromWindow();
   }

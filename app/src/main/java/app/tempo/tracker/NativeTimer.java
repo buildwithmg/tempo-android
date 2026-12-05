@@ -289,6 +289,17 @@ final class NativeTimer {
     LiveTimer.post(a, a.data);
     a.stage.addView(screen, -1, -1);
     a.setContentView(a.stage);
+    a.cutout();
+    // Keep the header clear of a camera notch now that the screen draws underneath it.
+    screen.setOnApplyWindowInsetsListener(
+        (v, ins) -> {
+          int cut = 0;
+          if (android.os.Build.VERSION.SDK_INT >= 28 && ins.getDisplayCutout() != null)
+            cut = ins.getDisplayCutout().getSafeInsetTop();
+          v.setPadding(a.dp(20), Math.max(a.dp(26), cut + a.dp(12)), a.dp(20), a.dp(20));
+          return ins;
+        });
+    screen.requestApplyInsets();
 
     // Header: phase label, big name, close
     LinearLayout top = a.row(screen);
@@ -368,32 +379,35 @@ final class NativeTimer {
     if (tracking) ring.setOnClickListener(v -> pause(!paused));
     if (ready) ring.setOnClickListener(v -> begin());
 
-    // Buddy with a live pep line
-    LinearLayout buddyRow = a.row(screen);
-    buddyRow.setPadding(a.dp(8), a.dp(6), a.dp(16), a.dp(6));
-    buddyRow.setBackground(a.surface(0x8cffffff, 24));
-    mood =
-        count || ready ? Mascot.Mood.CHEER : tracking && paused ? Mascot.Mood.SLEEPY : rest ? Mascot.Mood.WAVE : Mascot.Mood.HAPPY;
+    // The buddy lives inside the ring and reacts to the time left.
+    mood = moodFor(phase, 0, 99, false, paused, tracking, count, ready, rest);
     buddy = new Mascot(a, mood, motion);
-    buddyRow.addView(buddy, a.dp(60), a.dp(64));
-    cheer = a.scribble("", 16, MainActivity.TEXT);
-    cheer.setMaxLines(2);
-    cheer.setPadding(a.dp(8), 0, 0, 0);
-    a.flex(buddyRow, cheer);
-    // With the voice on, the buddy says its lines out loud instead of writing them.
-    TextView hint = a.text("🔊  Your buddy is cheering you on. Tap to hear it again.", 13, MainActivity.MUTED, false);
-    hint.setPadding(a.dp(8), 0, 0, 0);
-    a.flex(buddyRow, hint);
-    boolean speaks = a.voice.speaks();
-    cheer.setVisibility(speaks ? View.GONE : View.VISIBLE);
-    hint.setVisibility(speaks ? View.VISIBLE : View.GONE);
-    buddyRow.setOnClickListener(
+    FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    area.addView(buddy, blp);
+    area.addOnLayoutChangeListener(
+        (v, l, tp, r, bt, ol, ot, or, ob) -> {
+          int pad = a.dp(14);
+          float size = Math.min(r - l, bt - tp - 2 * pad);
+          int h = (int) (size * .42f), w = (int) (h * .9f);
+          int above = (int) ((bt - tp) / 2f - size * .2f - h / 2f);
+          if (blp.height != h || blp.width != w || blp.topMargin != above) {
+            blp.height = h;
+            blp.width = w;
+            blp.topMargin = above;
+            buddy.setLayoutParams(blp);
+          }
+        });
+    buddy.setContentDescription("Your buddy. Tap to hear it again.");
+    buddy.setOnClickListener(
         v -> {
           if (lastLine == null) return;
-          buddy.react();
-          buddy.talk(1400);
           a.voice.say(lastLine);
         });
+    // The written pep line only appears when the voice is off.
+    cheer = a.scribble("", 16, MainActivity.TEXT);
+    cheer.setMaxLines(2);
+    cheer.setGravity(Gravity.CENTER);
+    if (!a.voice.speaks()) screen.addView(cheer, new LinearLayout.LayoutParams(-1, -2));
     a.space(screen, 10);
 
     // Stats
@@ -684,10 +698,7 @@ final class NativeTimer {
           ring.set(ratio, parts[0], parts[1], detail, tone);
           subtitle.setTextColor(NativeScreen.blend(tone, MainActivity.INK, .35f));
           speak(pep(phase, ratio, leftSec, over));
-          Mascot.Mood next =
-              phase.equals("count") || over || (!rest && leftSec <= 10)
-                  ? Mascot.Mood.CHEER
-                  : rest ? Mascot.Mood.WAVE : Mascot.Mood.HAPPY;
+          Mascot.Mood next = moodFor(phase, ratio, leftSec, over, false, false, phase.equals("count"), false, rest);
           if (next != mood) {
             mood = next;
             buddy.setMood(next);
@@ -695,6 +706,19 @@ final class NativeTimer {
           a.handler.postDelayed(this, 100);
         }
       };
+
+  /** Picks the buddy's mood from where the timer is, so it can cheer you on. */
+  Mascot.Mood moodFor(
+      String phase, float ratio, long leftSec, boolean over, boolean paused, boolean tracking,
+      boolean count, boolean ready, boolean rest) {
+    if (paused) return Mascot.Mood.SLEEPY;
+    if (ready || count || over) return Mascot.Mood.CHEER;
+    if (tracking) return ratio >= 1 ? Mascot.Mood.CHEER : Mascot.Mood.HAPPY;
+    if (rest) return Mascot.Mood.WAVE;
+    if (leftSec <= 10) return Mascot.Mood.CHEER;
+    if (ratio > .45f && ratio < .6f) return Mascot.Mood.PROUD;
+    return Mascot.Mood.HAPPY;
+  }
 
   void sensor() {
     a.sensors.unregisterListener(a);

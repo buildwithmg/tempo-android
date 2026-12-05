@@ -1,14 +1,19 @@
 package app.tempo.tracker;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
 import android.media.*;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Random;
+import java.util.function.Consumer;
 
 /**
  * Tempo's audio: two bundled background tracks (assets/music) that loop while the app is open, and
@@ -60,6 +65,7 @@ final class Sound {
         () -> {
           if (player != null) player.release();
           player = null;
+          musicTarget = 0;
           musicAsset = track();
           // Our own track was just playing, so don't mistake it for someone else's audio.
           switching = true;
@@ -71,24 +77,67 @@ final class Sound {
     return "music/" + (style.equals("challenges") ? "challenges" : "sunrise") + ".m4a";
   }
 
+  private static final float AMBIENT = .5f;
+  // Smooth volume control: each track has its own fade (gain) and they all share a duck factor.
+  private float duck = 1, musicGain = 1, ambGain = 1;
+  private int musicTarget = 1, ambTarget = 1;
+  private ValueAnimator duckAnim, musicAnim, ambAnim;
+
   private float level() {
-    return (style.equals("challenges") ? .5f : .55f) * (ducked ? .3f : 1);
+    return style.equals("challenges") ? .5f : .55f;
   }
 
-  /** Lowers the music while the buddy talks. */
+  private void apply() {
+    if (player != null) {
+      float v = level() * musicGain * duck;
+      player.setVolume(v, v);
+    }
+    if (ambient != null) {
+      float v = AMBIENT * ambGain * duck;
+      ambient.setVolume(v, v);
+    }
+  }
+
+  /** Eases a value from one level to another along a smooth S-curve, then runs {@code done}. */
+  private ValueAnimator glide(
+      ValueAnimator old, float from, float to, long ms, Consumer<Float> set, Runnable done) {
+    if (old != null) old.cancel();
+    ValueAnimator a = ValueAnimator.ofFloat(from, to);
+    a.setDuration(ms);
+    a.setInterpolator(new AccelerateDecelerateInterpolator());
+    a.addUpdateListener(
+        x -> {
+          set.accept((Float) x.getAnimatedValue());
+          apply();
+        });
+    if (done != null)
+      a.addListener(
+          new AnimatorListenerAdapter() {
+            boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator an) {
+              cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator an) {
+              if (!cancelled) done.run();
+            }
+          });
+    a.start();
+    return a;
+  }
+
+  /** Lowers the music and nature sounds while the buddy talks, easing down and back up. */
   void duck(boolean on) {
     main.post(
         () -> {
           boolean was = ducked;
           ducked = on;
-          if (ambient != null) ambient.setVolume(on ? .15f : .5f, on ? .15f : .5f);
+          duckAnim = glide(duckAnim, duck, on ? .28f : 1f, on ? 450 : 1400, v -> duck = v, null);
           // Once the buddy stops talking, start the music if it was waiting.
-          if (player == null) {
-            if (was && !on) sync();
-            return;
-          }
-          float v = level();
-          player.setVolume(v, v);
+          if (player == null && was && !on) sync();
         });
   }
 
@@ -119,6 +168,8 @@ final class Sound {
             p.prepare();
             if (player != null && player.isPlaying()) player.pause();
             if (ambient != null && ambient.isPlaying()) ambient.pause();
+            musicTarget = 0;
+            ambTarget = 0;
             victory = p;
             p.start();
           } catch (IOException | RuntimeException e) {
@@ -142,7 +193,7 @@ final class Sound {
     sync();
   }
 
-  /** Soft nature sounds (birds, stream, wind) while the app is open and no timer is running. */
+  /** Soft nature sounds (birds and a faint wind) while the app is open and no timer is running. */
   void setNature(boolean on) {
     nature = on;
     syncAmbient();
@@ -154,7 +205,14 @@ final class Sound {
           boolean want = nature && visible && !timerOn && victory == null;
           try {
             if (!want) {
-              if (ambient != null && ambient.isPlaying()) ambient.pause();
+              if (ambient != null && ambient.isPlaying() && ambTarget != 0) {
+                ambTarget = 0;
+                ambAnim =
+                    glide(ambAnim, ambGain, 0, 1000, v -> ambGain = v,
+                        () -> {
+                          if (ambient != null && ambTarget == 0) ambient.pause();
+                        });
+              }
               return;
             }
             if (ambient == null) {
@@ -170,11 +228,19 @@ final class Sound {
                 ambient.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
               }
               ambient.setLooping(true);
-              float v = ducked ? .15f : .5f;
-              ambient.setVolume(v, v);
+              ambGain = 0;
+              ambTarget = 0;
+              apply();
               ambient.prepare();
             }
-            if (!ambient.isPlaying()) ambient.start();
+            if (!ambient.isPlaying()) {
+              ambGain = 0;
+              ambient.start();
+            }
+            if (ambTarget != 1) {
+              ambTarget = 1;
+              ambAnim = glide(ambAnim, ambGain, 1, 1800, v -> ambGain = v, null);
+            }
           } catch (IOException | RuntimeException e) {
             if (ambient != null) ambient.release();
             ambient = null;
@@ -210,6 +276,7 @@ final class Sound {
   void release() {
     visible = false;
     stopVictory();
+    for (ValueAnimator a : new ValueAnimator[] {duckAnim, musicAnim, ambAnim}) if (a != null) a.cancel();
     if (ambient != null) ambient.release();
     ambient = null;
     if (player != null) player.release();
@@ -223,7 +290,14 @@ final class Sound {
         () -> {
           boolean want = music && visible && timerOn && musicAsset != null && victory == null;
           if (!want) {
-            if (player != null && player.isPlaying()) player.pause();
+            if (player != null && player.isPlaying() && musicTarget != 0) {
+              musicTarget = 0;
+              musicAnim =
+                  glide(musicAnim, musicGain, 0, 800, v -> musicGain = v,
+                      () -> {
+                        if (player != null && musicTarget == 0) player.pause();
+                      });
+            }
             return;
           }
           AudioManager am = context.getSystemService(AudioManager.class);
@@ -243,11 +317,19 @@ final class Sound {
                 player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
               }
               player.setLooping(true);
-              float v = level();
-              player.setVolume(v, v);
+              musicGain = 0;
+              musicTarget = 0;
+              apply();
               player.prepare();
             }
-            if (!player.isPlaying()) player.start();
+            if (!player.isPlaying()) {
+              musicGain = 0;
+              player.start();
+            }
+            if (musicTarget != 1) {
+              musicTarget = 1;
+              musicAnim = glide(musicAnim, musicGain, 1, 1400, v -> musicGain = v, null);
+            }
           } catch (IOException | RuntimeException e) {
             if (player != null) player.release();
             player = null;
